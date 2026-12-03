@@ -774,5 +774,43 @@
 <script src="js/swgData.js"></script>
 <script src="js/app.js"></script>
 <script src="js/costModule.js"></script>
+<script type="module">
+import { initErrorTelemetry, auditRuleGraph, collectPageState } from "../../ai-engine/stateCollector.js";
+import { evaluateSnapshot, buildCompactIndex, traceUpstream } from "../../ai-engine/dagEngine.js";
+
+initErrorTelemetry();
+
+const rulesPromise = fetch("../../rules/dry-type-2-limb.json").then((res) => {
+    if (!res.ok) throw new Error(`Failed to load rules: ${res.status}`);
+    return res.json();
+});
+
+let cachedRules = null;
+rulesPromise
+    .then((rules) => { cachedRules = rules; })
+    .catch((err) => console.error("[CopilotDebug]", err));
+
+function withRules(fn) {
+    return cachedRules ? fn(cachedRules) : rulesPromise.then(fn);
+}
+
+window.CopilotDebug = {
+    audit() {
+        return withRules((rules) => auditRuleGraph(rules));
+    },
+    snapshot() {
+        return withRules((rules) => collectPageState(rules));
+    },
+    evaluate() {
+        return withRules((rules) => evaluateSnapshot(rules, collectPageState(rules)));
+    },
+    index() {
+        return withRules((rules) => buildCompactIndex(rules, evaluateSnapshot(rules, collectPageState(rules))));
+    },
+    trace(stepId) {
+        return withRules((rules) => traceUpstream(rules, evaluateSnapshot(rules, collectPageState(rules)), stepId));
+    }
+};
+</script>
 </body>
 </html>

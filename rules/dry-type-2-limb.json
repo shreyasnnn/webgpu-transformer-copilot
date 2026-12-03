@@ -3006,7 +3006,7 @@
       "step_name": "Primary Winding Cost Subtotal",
       "role": "calculated",
       "dom_element_id": null,
-      "dom_selector": "#liveCostBody tr",
+      "dom_selector": "#liveCostBody tr:nth-child(1) td:nth-child(5)",
       "unit": "INR",
       "formula_expression": "priWeightOutput * (conductorMaterial === 'Copper' ? priceCu : priceAl) (rendered dynamically if priWeightOutput > 0)",
       "bounds": {
@@ -3023,7 +3023,7 @@
         "P7_S2"
       ],
       "common_pitfalls": [
-        "Row is dynamically created inside #liveCostBody without an individual ID and is omitted entirely when priWeightOutput <= 0."
+        "Row is dynamically created inside #liveCostBody without an individual ID and is omitted if priWeightOutput <= 0 (DOM order when all 5 weights > 0: Primary=1, Clamp=2, Bobbin=3, Secondary=4, Iron Core=5)."
       ]
     },
     "P7_S7": {
@@ -3032,7 +3032,7 @@
       "step_name": "Secondary Winding Cost Subtotal",
       "role": "calculated",
       "dom_element_id": null,
-      "dom_selector": "#liveCostBody tr",
+      "dom_selector": "#liveCostBody tr:nth-child(4) td:nth-child(5)",
       "unit": "INR",
       "formula_expression": "secWeightOutput * (conductorMaterial === 'Copper' ? priceCu : priceAl) (rendered dynamically if secWeightOutput > 0)",
       "bounds": {
@@ -3049,7 +3049,7 @@
         "P7_S2"
       ],
       "common_pitfalls": [
-        "Row is dynamically created inside #liveCostBody without an individual ID and shares conductorMaterial with Primary."
+        "Row is dynamically created inside #liveCostBody without an individual ID; nth-child(4) assumes Primary, Clamp, Bobbin, and Secondary all have weight > 0."
       ]
     },
     "P7_S8": {
@@ -3058,7 +3058,7 @@
       "step_name": "Iron Core Cost Subtotal",
       "role": "calculated",
       "dom_element_id": null,
-      "dom_selector": "#liveCostBody tr",
+      "dom_selector": "#liveCostBody tr:nth-child(5) td:nth-child(5)",
       "unit": "INR",
       "formula_expression": "coreMassOutput * priceFe (rendered dynamically if coreMassOutput > 0)",
       "bounds": {
@@ -3073,7 +3073,7 @@
         "P7_S3"
       ],
       "common_pitfalls": [
-        "Row is dynamically created inside #liveCostBody without an individual ID and is omitted when coreMassOutput <= 0."
+        "Row is dynamically created inside #liveCostBody without an individual ID; nth-child(5) assumes all 5 components have weight > 0."
       ]
     },
     "P7_S9": {
@@ -3082,7 +3082,7 @@
       "step_name": "Bobbin Cost Subtotal",
       "role": "calculated",
       "dom_element_id": null,
-      "dom_selector": "#liveCostBody tr",
+      "dom_selector": "#liveCostBody tr:nth-child(3) td:nth-child(5)",
       "unit": "INR",
       "formula_expression": "totalBobbinWtOutput * priceBobbin (rendered dynamically if totalBobbinWtOutput > 0)",
       "bounds": {
@@ -3097,7 +3097,7 @@
         "P7_S4"
       ],
       "common_pitfalls": [
-        "Row is dynamically created inside #liveCostBody without an individual ID and is omitted when totalBobbinWtOutput <= 0."
+        "Row is dynamically created inside #liveCostBody without an individual ID; nth-child(3) assumes Primary and Clamp also have weight > 0."
       ]
     },
     "P7_S10": {
@@ -3106,7 +3106,7 @@
       "step_name": "Clamp Cost Subtotal",
       "role": "calculated",
       "dom_element_id": null,
-      "dom_selector": "#liveCostBody tr",
+      "dom_selector": "#liveCostBody tr:nth-child(2) td:nth-child(5)",
       "unit": "INR",
       "formula_expression": "totalClampWtOutput * priceClamp (rendered dynamically if totalClampWtOutput > 0)",
       "bounds": {
@@ -3121,7 +3121,7 @@
         "P7_S5"
       ],
       "common_pitfalls": [
-        "Row is dynamically created inside #liveCostBody without an individual ID and is omitted when totalClampWtOutput <= 0."
+        "Row is dynamically created inside #liveCostBody without an individual ID; nth-child(2) assumes Primary also has weight > 0."
       ]
     },
     "P7_S11": {
@@ -3130,7 +3130,7 @@
       "step_name": "Material Totals Breakdown",
       "role": "calculated",
       "dom_element_id": null,
-      "dom_selector": "#liveCostTotals .cost-total-item",
+      "dom_selector": "#liveCostTotals .cost-total-item:first-child .cost-total-values strong",
       "unit": "INR",
       "formula_expression": "Aggregates weight and cost per material ('Copper'/'Aluminium' = Primary + Secondary; plus 'Iron Core', 'Bobbin', 'Clamp') for weights > 0",
       "bounds": {
@@ -3148,7 +3148,7 @@
         "P7_S10"
       ],
       "common_pitfalls": [
-        "Dynamically generated .cost-total-item cards inside #liveCostTotals have no individual element IDs."
+        "Dynamically generated .cost-total-item cards inside #liveCostTotals have no individual IDs; :first-child targets the Total Conductor cost when winding weights > 0."
       ]
     },
     "P7_S12": {

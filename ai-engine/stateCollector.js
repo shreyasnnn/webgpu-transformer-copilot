@@ -276,7 +276,32 @@ function readElementRawValue(el) {
         return el.value;
     }
 
-    return (el.textContent || "").trim();
+    return (el.textContent || "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Checks whether a DOM element is disabled or visually hidden.
+ * Note: SVG elements do not define `offsetParent` (`undefined`), so only strict `null` is treated as hidden.
+ * @param {Element} el
+ * @returns {boolean}
+ */
+function isElementHiddenOrDisabled(el) {
+    if (!el) return false;
+    if (el.disabled === true) return true;
+    if (el.offsetParent === null) return true;
+
+    if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+        try {
+            const style = window.getComputedStyle(el);
+            if (style && (style.display === "none" || style.visibility === "hidden")) {
+                return true;
+            }
+        } catch {
+            // Ignore getComputedStyle failures on non-standard nodes
+        }
+    }
+
+    return false;
 }
 
 /**
@@ -295,9 +320,10 @@ function parseStepValue(raw) {
         return { raw, numeric: null, isMissing: false, isNaN: false };
     }
 
-    const trimmed = String(raw).trim();
+    const trimmed = String(raw).replace(/\s+/g, " ").trim();
     if (
         trimmed === "" ||
+        trimmed === "-" ||
         trimmed === "--" ||
         /^waiting\.{0,3}$/i.test(trimmed) ||
         /^[a-zA-Z_]+\s*=\s*--$/i.test(trimmed)
@@ -333,7 +359,7 @@ function parseStepValue(raw) {
  * @returns {{
  *   topology_id: string|null,
  *   timestamp: string,
- *   steps: Record<string, { raw: string|boolean|null, numeric: number|null, isMissing: boolean, isNaN: boolean }>,
+ *   steps: Record<string, { raw: string|boolean|null, numeric: number|null, isMissing: boolean, isNaN: boolean, isHidden: boolean }>,
  *   runtime_errors: Array<{ type: string, message: string, source: string, line: number|null, timestamp: string }>
  * }}
  */
@@ -344,11 +370,15 @@ export function collectPageState(rules) {
     for (const [stepId, step] of Object.entries(ruleSteps)) {
         const el = findStepElement(step);
         if (!el) {
-            stepStates[stepId] = { raw: null, numeric: null, isMissing: true, isNaN: false };
+            stepStates[stepId] = { raw: null, numeric: null, isMissing: true, isNaN: false, isHidden: false };
             continue;
         }
+        const isHidden = isElementHiddenOrDisabled(el);
         const raw = readElementRawValue(el);
-        stepStates[stepId] = parseStepValue(raw);
+        stepStates[stepId] = {
+            ...parseStepValue(raw),
+            isHidden
+        };
     }
 
     return {
