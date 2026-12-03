@@ -1,0 +1,7 @@
+Secondary Voltage (V) -> 415
+Secondary Current (A) -> 100
+Primary Voltage (V) -> 11000
+Tongue Width TW (mm) -> 150
+Stack Height SH (mm) -> 200
+Pri Bobbin Height (mm) -> 300
+Sec Bobbin Height (mm) -> 300

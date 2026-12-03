@@ -2824,6 +2824,7 @@
       "phase_id": "P6",
       "step_name": "Actual Net Core Area (In-Memory)",
       "role": "calculated",
+      "is_virtual": true,
       "dom_element_id": null,
       "dom_selector": null,
       "unit": "mm²",
