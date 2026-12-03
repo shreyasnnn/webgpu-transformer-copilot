@@ -1,0 +1,535 @@
+/**
+ * llmBridge.js
+ * Pure vanilla ES module managing WebGPU capability detection, dynamic model selection,
+ * lazy singleton WebWorkerMLCEngine initialization, and streaming/JSON completions.
+ */
+
+import { CreateWebWorkerMLCEngine, prebuiltAppConfig } from "https://esm.run/@mlc-ai/web-llm";
+
+const TIER_MODEL_PREFERENCES = {
+    fast: [
+        "Qwen2.5-1.5B-Instruct",
+        "Llama-3.2-1B-Instruct"
+    ],
+    balanced: [
+        "Qwen2.5-3B-Instruct",
+        "Phi-3.5-mini-instruct",
+        "Llama-3.2-3B-Instruct"
+    ]
+};
+
+let singletonState = null; // { engine, modelId, gpuInfo, tier, worker }
+let pendingInitPromise = null;
+let pendingTier = null;
+let nativeJsonGrammarSupported = true;
+
+/**
+ * Probes WebGPU availability, shader-f16 support, mobile/touch form factor, and device memory.
+ * @returns {Promise<{ supported: boolean, isMobile: boolean, hasF16: boolean, adapterInfo: string, reason: string }>}
+ */
+export async function checkWebGPUSupport() {
+    const isTouchOnly =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(pointer: coarse)").matches &&
+        !window.matchMedia("(pointer: fine)").matches;
+
+    const isMobileUA =
+        typeof navigator !== "undefined" &&
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || "");
+
+    const isMobile = Boolean(isMobileUA || isTouchOnly);
+
+    const lowRam =
+        typeof navigator !== "undefined" &&
+        typeof navigator.deviceMemory === "number" &&
+        navigator.deviceMemory < 4;
+
+    if (typeof navigator === "undefined" || !navigator.gpu) {
+        return {
+            supported: false,
+            isMobile,
+            hasF16: false,
+            adapterInfo: "",
+            reason: "WebGPU (navigator.gpu) is not available in this browser."
+        };
+    }
+
+    let adapter = null;
+    try {
+        adapter = await navigator.gpu.requestAdapter();
+    } catch (err) {
+        return {
+            supported: false,
+            isMobile,
+            hasF16: false,
+            adapterInfo: "",
+            reason: `Failed to request WebGPU adapter: ${err?.message || String(err)}`
+        };
+    }
+
+    if (!adapter) {
+        return {
+            supported: false,
+            isMobile,
+            hasF16: false,
+            adapterInfo: "",
+            reason: "No compatible WebGPU GPU adapter found."
+        };
+    }
+
+    const hasF16 = Boolean(
+        adapter.features &&
+        typeof adapter.features.has === "function" &&
+        adapter.features.has("shader-f16")
+    );
+
+    let infoObj = adapter.info || null;
+    if (!infoObj && typeof adapter.requestAdapterInfo === "function") {
+        try {
+            infoObj = await adapter.requestAdapterInfo();
+        } catch {
+            infoObj = null;
+        }
+    }
+
+    const adapterInfo = infoObj
+        ? [infoObj.vendor, infoObj.architecture, infoObj.device, infoObj.description]
+            .filter(Boolean)
+            .join(" / ") || "WebGPU Adapter"
+        : "WebGPU Adapter";
+
+    if (lowRam) {
+        return {
+            supported: false,
+            isMobile,
+            hasF16,
+            adapterInfo,
+            reason: `Device memory (${navigator.deviceMemory} GB) is below the 4 GB minimum recommended for in-browser LLM weights.`
+        };
+    }
+
+    const reasonParts = ["WebGPU ready"];
+    if (!hasF16) reasonParts.push("shader-f16 unsupported (using f32 fallback)");
+    if (isMobile) reasonParts.push("mobile/touch device detected");
+
+    return {
+        supported: true,
+        isMobile,
+        hasF16,
+        adapterInfo,
+        reason: reasonParts.join("; ")
+    };
+}
+
+/**
+ * Searches `prebuiltAppConfig.model_list` for the best matching model ID for the requested tier and precision.
+ *
+ * @param {"fast" | "balanced"} [tier="fast"]
+ * @param {boolean} [hasF16=true]
+ * @param {Array<{ model_id: string }>} [modelList=prebuiltAppConfig?.model_list]
+ * @returns {string}
+ */
+export function selectBestModel(tier = "fast", hasF16 = true, modelList = prebuiltAppConfig?.model_list) {
+    const candidates = TIER_MODEL_PREFERENCES[tier];
+    if (!candidates) {
+        throw new Error(`Unsupported model tier "${tier}". Expected "fast" or "balanced".`);
+    }
+
+    if (!Array.isArray(modelList) || modelList.length === 0) {
+        throw new Error("WebLLM prebuiltAppConfig.model_list is empty or unavailable.");
+    }
+
+    const preferredSuffixes = hasF16 ? ["q4f16_1", "q4f32_1"] : ["q4f32_1"];
+
+    for (const suffix of preferredSuffixes) {
+        for (const baseName of candidates) {
+            const exactRegex = new RegExp(`^${baseName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}-${suffix}-MLC$`, "i");
+            const exactMatch = modelList.find((m) => exactRegex.test(m.model_id));
+            if (exactMatch) {
+                return exactMatch.model_id;
+            }
+
+            const baseLower = baseName.toLowerCase();
+            const suffixLower = suffix.toLowerCase();
+            const generalMatches = modelList.filter((m) => {
+                const idLower = String(m.model_id || "").toLowerCase();
+                return idLower.includes(baseLower) && idLower.includes(suffixLower);
+            });
+
+            if (generalMatches.length > 0) {
+                const non1k = generalMatches.find((m) => !m.model_id.toLowerCase().includes("-1k"));
+                return (non1k || generalMatches[0]).model_id;
+            }
+        }
+    }
+
+    throw new Error(
+        `No matching WebLLM model found in prebuiltAppConfig.model_list for tier="${tier}" and precision="${hasF16 ? "q4f16_1" : "q4f32_1"}".`
+    );
+}
+
+/**
+ * Lazily initializes the singleton WebWorkerMLCEngine. Must be explicitly invoked by user action.
+ *
+ * @param {{ tier?: "fast" | "balanced", onProgress?: (info: { progress: number, text: string, timeElapsed: number }) => void }} [options]
+ * @returns {Promise<{ engine: object, modelId: string, gpuInfo: object }>}
+ */
+export async function initLLMEngine({ tier = "fast", onProgress } = {}) {
+    if (singletonState && singletonState.tier === tier) {
+        return {
+            engine: singletonState.engine,
+            modelId: singletonState.modelId,
+            gpuInfo: singletonState.gpuInfo
+        };
+    }
+
+    if (pendingInitPromise && pendingTier === tier) {
+        return pendingInitPromise;
+    }
+
+    if (pendingInitPromise) {
+        await pendingInitPromise.catch(() => {});
+    }
+
+    if (singletonState && singletonState.tier !== tier) {
+        try {
+            if (typeof singletonState.engine?.unload === "function") {
+                await singletonState.engine.unload();
+            }
+            singletonState.worker?.terminate();
+        } catch {
+            // Ignore cleanup errors during tier switch
+        }
+        singletonState = null;
+    }
+
+    pendingTier = tier;
+    pendingInitPromise = (async () => {
+        const gpuInfo = await checkWebGPUSupport();
+        if (!gpuInfo.supported) {
+            throw new Error(`WebGPU unavailable: ${gpuInfo.reason}`);
+        }
+
+        const modelId = selectBestModel(tier, gpuInfo.hasF16);
+        const worker = new Worker(new URL("./llmWorker.js", import.meta.url), { type: "module" });
+
+        try {
+            nativeJsonGrammarSupported = true;
+            const engine = await CreateWebWorkerMLCEngine(worker, modelId, {
+                initProgressCallback: (report) => {
+                    if (typeof onProgress === "function") {
+                        onProgress({
+                            progress: typeof report?.progress === "number" ? report.progress : 0,
+                            text: report?.text || "",
+                            timeElapsed: typeof report?.timeElapsed === "number" ? report.timeElapsed : 0
+                        });
+                    }
+                }
+            });
+
+            singletonState = { engine, modelId, gpuInfo, tier, worker };
+            return { engine, modelId, gpuInfo };
+        } catch (err) {
+            worker.terminate();
+            throw err;
+        }
+    })();
+
+    try {
+        return await pendingInitPromise;
+    } finally {
+        pendingInitPromise = null;
+        pendingTier = null;
+    }
+}
+
+/**
+ * Strips optional markdown code fences, locates the first balanced `{ ... }` JSON object
+ * (respecting string literals and escape sequences), and parses it with `JSON.parse()`.
+ *
+ * @param {string} text
+ * @returns {object}
+ */
+export function extractJsonObject(text) {
+    if (typeof text !== "string" || !text.trim()) {
+        throw new Error("Cannot extract JSON object from empty or non-string model output.");
+    }
+
+    // Strip markdown code fences (```json ... ``` or ``` ... ```)
+    let cleaned = text.trim();
+    const fencedMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+    if (fencedMatch) {
+        cleaned = fencedMatch[1].trim();
+    } else {
+        cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    }
+
+    let lastParseError = null;
+    let searchFrom = 0;
+
+    while (searchFrom < cleaned.length) {
+        const startIdx = cleaned.indexOf("{", searchFrom);
+        if (startIdx === -1) break;
+
+        let depth = 0;
+        let inString = false;
+        let escaped = false;
+        let endIdx = -1;
+
+        for (let i = startIdx; i < cleaned.length; i++) {
+            const ch = cleaned[i];
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (inString) {
+                if (ch === "\\") {
+                    escaped = true;
+                } else if (ch === "\"") {
+                    inString = false;
+                }
+                continue;
+            }
+            if (ch === "\"") {
+                inString = true;
+            } else if (ch === "{") {
+                depth += 1;
+            } else if (ch === "}") {
+                depth -= 1;
+                if (depth === 0) {
+                    endIdx = i;
+                    break;
+                }
+            }
+        }
+
+        if (endIdx !== -1) {
+            const candidate = cleaned.slice(startIdx, endIdx + 1);
+            try {
+                const parsed = JSON.parse(candidate);
+                if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+                    return parsed;
+                }
+            } catch (err) {
+                lastParseError = err;
+            }
+        }
+
+        searchFrom = startIdx + 1;
+    }
+
+    const detail = lastParseError ? ` (${lastParseError.message})` : "";
+    throw new Error(`No valid JSON object found in model output${detail}.`);
+}
+
+/**
+ * Checks whether an error from WebLLM is a native grammar-matcher initialization failure.
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+function isGrammarMatcherError(err) {
+    const combined = `${err?.name || ""} ${err?.message || ""} ${String(err || "")}`;
+    return combined.includes("GrammarMatcherInitError") || combined.includes("std::string");
+}
+
+/**
+ * Injects a strict JSON-only system instruction for prompt-enforced JSON fallback mode.
+ * @param {Array<{ role: string, content: string }>} messages
+ * @param {object|string|null} jsonSchema
+ * @returns {Array<{ role: string, content: string }>}
+ */
+function buildStrictJsonMessages(messages, jsonSchema) {
+    const schemaHint = jsonSchema
+        ? ` The JSON object MUST conform to this schema: ${typeof jsonSchema === "string" ? jsonSchema : JSON.stringify(jsonSchema)}`
+        : "";
+    const instruction =
+        "CRITICAL OUTPUT RULE: Respond with ONLY a single raw valid JSON object. " +
+        "Do NOT include markdown code fences (```json), explanations, or extra text before or after the JSON object." +
+        schemaHint;
+
+    const cloned = messages.map((m) => ({ ...m }));
+    if (cloned.length > 0 && cloned[0].role === "system") {
+        cloned[0].content = `${cloned[0].content}\n\n${instruction}`;
+        return cloned;
+    }
+    return [{ role: "system", content: instruction }, ...cloned];
+}
+
+/**
+ * Executes a single WebLLM chat completion request (streaming or non-streaming).
+ */
+async function executeChatCompletion(engine, request, stream, onToken) {
+    const response = await engine.chat.completions.create(request);
+
+    if (stream === true) {
+        let fullText = "";
+        for await (const chunk of response) {
+            const delta = chunk?.choices?.[0]?.delta?.content || "";
+            if (delta) {
+                fullText += delta;
+                if (typeof onToken === "function") {
+                    onToken(delta, fullText);
+                }
+            }
+        }
+        return fullText;
+    }
+
+    return response?.choices?.[0]?.message?.content ?? "";
+}
+
+/**
+ * Generates a chat completion from the initialized WebLLM engine.
+ * Handles WebLLM `GrammarMatcherInitError` automatically by falling back to prompt-enforced JSON.
+ *
+ * @param {{
+ *   messages: Array<{ role: "system" | "user" | "assistant", content: string }>,
+ *   stream?: boolean,
+ *   jsonMode?: boolean,
+ *   jsonSchema?: object|string|null,
+ *   temperature?: number,
+ *   maxTokens?: number,
+ *   onToken?: (delta: string, fullText: string) => void
+ * }} [options]
+ * @returns {Promise<string | { text: string, parsedJson: object|null }>}
+ */
+export async function generateCompletion({
+    messages,
+    stream = true,
+    jsonMode = false,
+    jsonSchema = null,
+    temperature = 0.2,
+    maxTokens = 512,
+    onToken
+} = {}) {
+    if (pendingInitPromise) {
+        await pendingInitPromise;
+    }
+    if (!singletonState?.engine) {
+        throw new Error("LLM engine is not initialized. Call initLLMEngine() first.");
+    }
+    if (!Array.isArray(messages) || messages.length === 0) {
+        throw new Error("generateCompletion requires a non-empty messages array.");
+    }
+
+    let text = "";
+
+    if (jsonMode === true && nativeJsonGrammarSupported === true) {
+        const responseFormat = jsonSchema
+            ? {
+                type: "json_object",
+                schema: typeof jsonSchema === "string" ? jsonSchema : JSON.stringify(jsonSchema)
+            }
+            : { type: "json_object" };
+
+        const nativeRequest = {
+            messages,
+            stream: Boolean(stream),
+            temperature,
+            max_tokens: maxTokens,
+            response_format: responseFormat
+        };
+
+        try {
+            text = await executeChatCompletion(singletonState.engine, nativeRequest, stream, onToken);
+        } catch (err) {
+            if (!isGrammarMatcherError(err)) {
+                throw err;
+            }
+            nativeJsonGrammarSupported = false;
+            console.warn("[Copilot] Native JSON grammar unsupported for this model; switching to prompt-enforced JSON mode.");
+
+            const fallbackRequest = {
+                messages: buildStrictJsonMessages(messages, jsonSchema),
+                stream: Boolean(stream),
+                temperature,
+                max_tokens: maxTokens
+            };
+            text = await executeChatCompletion(singletonState.engine, fallbackRequest, stream, onToken);
+        }
+    } else {
+        const effectiveMessages = jsonMode === true
+            ? buildStrictJsonMessages(messages, jsonSchema)
+            : messages;
+
+        const request = {
+            messages: effectiveMessages,
+            stream: Boolean(stream),
+            temperature,
+            max_tokens: maxTokens
+        };
+        text = await executeChatCompletion(singletonState.engine, request, stream, onToken);
+    }
+
+    if (jsonMode === true) {
+        let parsedJson = null;
+        try {
+            parsedJson = extractJsonObject(text);
+        } catch {
+            parsedJson = null;
+        }
+        return { text, parsedJson };
+    }
+
+    return text;
+}
+
+/**
+ * Generates and parses a JSON object response, performing 1 automatic retry if JSON parsing fails.
+ *
+ * @param {{
+ *   messages: Array<{ role: "system" | "user" | "assistant", content: string }>,
+ *   jsonSchema?: object|string|null,
+ *   stream?: boolean,
+ *   temperature?: number,
+ *   maxTokens?: number,
+ *   onToken?: (delta: string, fullText: string) => void
+ * }} [options]
+ * @returns {Promise<object>}
+ */
+export async function generateJSON({
+    messages,
+    jsonSchema = null,
+    stream = true,
+    temperature = 0.2,
+    maxTokens = 512,
+    onToken
+} = {}) {
+    const first = await generateCompletion({
+        messages,
+        stream,
+        jsonMode: true,
+        jsonSchema,
+        temperature,
+        maxTokens,
+        onToken
+    });
+
+    if (first.parsedJson !== null) {
+        return first.parsedJson;
+    }
+
+    const retryMessages = [
+        ...messages,
+        { role: "assistant", content: first.text || "" },
+        {
+            role: "user",
+            content:
+                "Your previous output was not valid JSON. " +
+                "Reply with ONLY a single raw valid JSON object (no markdown fences, no commentary)."
+        }
+    ];
+
+    const retry = await generateCompletion({
+        messages: retryMessages,
+        stream,
+        jsonMode: true,
+        jsonSchema,
+        temperature: 0,
+        maxTokens,
+        onToken
+    });
+
+    return retry.parsedJson !== null ? retry.parsedJson : extractJsonObject(retry.text);
+}

@@ -777,6 +777,7 @@
 <script type="module">
 import { initErrorTelemetry, auditRuleGraph, collectPageState } from "../../ai-engine/stateCollector.js";
 import { evaluateSnapshot, buildCompactIndex, traceUpstream } from "../../ai-engine/dagEngine.js";
+import { checkWebGPUSupport, initLLMEngine, generateCompletion, generateJSON } from "../../ai-engine/llmBridge.js";
 
 initErrorTelemetry();
 
@@ -809,6 +810,47 @@ window.CopilotDebug = {
     },
     trace(stepId) {
         return withRules((rules) => traceUpstream(rules, evaluateSnapshot(rules, collectPageState(rules)), stepId));
+    },
+    checkGPU() {
+        return checkWebGPUSupport();
+    },
+    async initAI(tier = "fast") {
+        let lastPct = -1;
+        let lastText = "";
+        const result = await initLLMEngine({
+            tier,
+            onProgress: ({ progress, text, timeElapsed }) => {
+                const pct = Math.round((progress || 0) * 100);
+                if (pct !== lastPct || (pct === 100 && text !== lastText)) {
+                    lastPct = pct;
+                    lastText = text;
+                    console.log(`[CopilotDebug AI ${pct}% | ${timeElapsed.toFixed(1)}s] ${text}`);
+                }
+            }
+        });
+        console.log(`[CopilotDebug AI] Ready: ${result.modelId} (${result.gpuInfo.adapterInfo})`);
+        return result;
+    },
+    async askRaw(prompt, jsonMode = false) {
+        if (jsonMode) {
+            return generateJSON({
+                messages: [{ role: "user", content: String(prompt) }],
+                stream: true
+            });
+        }
+        return generateCompletion({
+            messages: [{ role: "user", content: String(prompt) }],
+            stream: true,
+            jsonMode: false
+        });
+    },
+    askCompletion(prompt, jsonMode = false, jsonSchema = null) {
+        return generateCompletion({
+            messages: [{ role: "user", content: String(prompt) }],
+            stream: true,
+            jsonMode,
+            jsonSchema
+        });
     }
 };
 </script>
