@@ -778,6 +778,7 @@
 import { initErrorTelemetry, auditRuleGraph, collectPageState } from "../../ai-engine/stateCollector.js";
 import { evaluateSnapshot, buildCompactIndex, traceUpstream } from "../../ai-engine/dagEngine.js";
 import { checkWebGPUSupport, initLLMEngine, generateCompletion, generateJSON } from "../../ai-engine/llmBridge.js";
+import { createCopilotController } from "../../ai-engine/copilotController.js";
 
 initErrorTelemetry();
 
@@ -787,6 +788,9 @@ const rulesPromise = fetch("../../rules/dry-type-2-limb.json").then((res) => {
 });
 
 let cachedRules = null;
+let cachedController = null;
+let aiInitialized = false;
+
 rulesPromise
     .then((rules) => { cachedRules = rules; })
     .catch((err) => console.error("[CopilotDebug]", err));
@@ -829,7 +833,22 @@ window.CopilotDebug = {
             }
         });
         console.log(`[CopilotDebug AI] Ready: ${result.modelId} (${result.gpuInfo.adapterInfo})`);
+        aiInitialized = true;
         return result;
+    },
+    async ask(question, selectedStepId = null) {
+        if (!aiInitialized) {
+            await window.CopilotDebug.initAI("fast");
+        }
+        const rules = cachedRules || await rulesPromise;
+        if (!cachedController) {
+            cachedController = createCopilotController({ rules });
+        }
+        return cachedController.ask({
+            userQuestion: question,
+            selectedStepId,
+            onStage: (stage) => console.log("[Copilot Stage]", stage)
+        });
     },
     async askRaw(prompt, jsonMode = false) {
         if (jsonMode) {
