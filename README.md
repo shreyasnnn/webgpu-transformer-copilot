@@ -24,4 +24,4 @@ Instead of sending proprietary workshop formulas to cloud APIs or requiring user
 - [x] **Sprint 1:** Core multi-phase calculation engine for Dry-Type 2-Limb Split-Bobbin Transformer & repository architecture.
 - [x] **Sprint 2:** Extract Phase/Step formulas into JSON dependency schemas and build deterministic bound-flagging engine.
 - [x] **Sprint 3:** Integrate WebLLM (`@mlc-ai/web-llm`) WebGPU background worker with two-stage clarification and input highlighting.
-- [x] **Sprint 4:** Onboard 2 additional transformer topologies under the shared JSON + WebGPU copilot engine.
+- [ ] **Sprint 4:** Onboard 2 additional transformer topologies under the shared JSON + WebGPU copilot engine.
