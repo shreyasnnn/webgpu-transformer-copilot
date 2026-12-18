@@ -7,6 +7,7 @@
 const ANOMALY_STATUSES = new Set(["LOW", "HIGH", "MISSING", "NAN_ERROR"]);
 const REAL_ANOMALY_STATUSES = new Set(["NAN_ERROR", "HIGH", "LOW"]);
 const SEVERITY_RANK = { CRITICAL: 0, WARNING: 1 };
+const PHASE7_PRICE_STEP_IDS = ["P7_S1", "P7_S2", "P7_S3", "P7_S4", "P7_S5"];
 
 /**
  * Builds a deterministic step-ordering lookup from `rules.phases`.
@@ -100,14 +101,25 @@ export function evaluateSnapshot(rules, snapshot) {
         const expectsNumeric = hasAnyNumericBound(bounds);
         const explicitNaNString = typeof raw === "string" && raw.trim().toLowerCase() === "nan";
 
+        const allPhase7PricesMissing =
+            stepId === "P7_S12" &&
+            numeric === 0 &&
+            PHASE7_PRICE_STEP_IDS.every((pid) => {
+                const pState = snapshotSteps[pid];
+                return !pState || pState.isMissing === true;
+            });
+
         let status = "NORMAL";
         let severity = null;
         let reason = null;
 
         if (rule.is_virtual === true) {
             status = "VIRTUAL";
-        } else if (isHidden) {
+        } else if (isHidden || allPhase7PricesMissing) {
             status = "INACTIVE";
+            if (allPhase7PricesMissing) {
+                reason = "Phase 7 unit prices are not entered yet";
+            }
         } else if (stepState.isNaN === true && (expectsNumeric || explicitNaNString)) {
             status = "NAN_ERROR";
             severity = "CRITICAL";

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dry-Type Step-Up Transformer (Split-Bobbin)</title>
     <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="../../ai-engine/copilotWidget.css">
 </head>
 <body>
 
@@ -779,8 +780,14 @@ import { initErrorTelemetry, auditRuleGraph, collectPageState } from "../../ai-e
 import { evaluateSnapshot, buildCompactIndex, traceUpstream } from "../../ai-engine/dagEngine.js";
 import { checkWebGPUSupport, initLLMEngine, generateCompletion, generateJSON } from "../../ai-engine/llmBridge.js";
 import { createCopilotController } from "../../ai-engine/copilotController.js";
+import { mountTransformerCopilot } from "../../ai-engine/copilotWidget.js";
 
 initErrorTelemetry();
+
+mountTransformerCopilot({
+    rulesUrl: "../../rules/dry-type-2-limb.json",
+    defaultTier: "fast"
+}).catch((err) => console.error("[Copilot Mount]", err));
 
 const rulesPromise = fetch("../../rules/dry-type-2-limb.json").then((res) => {
     if (!res.ok) throw new Error(`Failed to load rules: ${res.status}`);

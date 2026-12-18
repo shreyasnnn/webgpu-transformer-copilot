@@ -4,7 +4,10 @@
  * lazy singleton WebWorkerMLCEngine initialization, and streaming/JSON completions.
  */
 
-import { CreateWebWorkerMLCEngine, prebuiltAppConfig } from "https://esm.run/@mlc-ai/web-llm";
+import * as webllm from "https://esm.run/@mlc-ai/web-llm";
+
+const { CreateWebWorkerMLCEngine, prebuiltAppConfig } = webllm;
+const hasModelInCacheFn = typeof webllm.hasModelInCache === "function" ? webllm.hasModelInCache : null;
 
 const TIER_MODEL_PREFERENCES = {
     fast: [
@@ -18,9 +21,17 @@ const TIER_MODEL_PREFERENCES = {
     ]
 };
 
+const TIER_SIZE_LABELS = {
+    fast: "~830 MB",
+    balanced: "~1.9 GB"
+};
+
 let singletonState = null; // { engine, modelId, gpuInfo, tier, worker }
 let pendingInitPromise = null;
 let pendingTier = null;
+let activeInitContext = null; // { aborted, worker, reject }
+let activeStreamControl = null; // { stopped }
+let cachedGpuInfoPromise = null;
 let nativeJsonGrammarSupported = true;
 
 /**
@@ -170,7 +181,274 @@ export function selectBestModel(tier = "fast", hasF16 = true, modelList = prebui
 }
 
 /**
+ * Creates a standard DOMException/Error with name === "AbortError".
+ * @param {string} message
+ * @returns {Error}
+ */
+function createAbortError(message = "Operation aborted.") {
+    const err = new Error(message);
+    err.name = "AbortError";
+    return err;
+}
+
+/**
+ * Checks whether a model's weights/config are present in browser Cache Storage.
+ * Falls back cleanly if `hasModelInCache` is unavailable in the CDN build.
+ * @param {string} modelId
+ * @returns {Promise<boolean>}
+ */
+async function safeHasModelInCache(modelId) {
+    if (hasModelInCacheFn) {
+        try {
+            return Boolean(await hasModelInCacheFn(modelId, prebuiltAppConfig));
+        } catch {
+            // Fall through to manual Cache API check
+        }
+    }
+    if (typeof caches === "undefined") return false;
+    try {
+        const record = (prebuiltAppConfig?.model_list || []).find((m) => m.model_id === modelId);
+        if (!record) return false;
+        const baseUrl = resolveModelBaseUrl(record.model);
+        const [cfgCache, modelCache] = await Promise.all([
+            caches.open("webllm/config"),
+            caches.open("webllm/model")
+        ]);
+        const [hasCfg, hasNd] = await Promise.all([
+            cfgCache.match(`${baseUrl}mlc-chat-config.json`),
+            modelCache.match(`${baseUrl}ndarray-cache.json`)
+        ]);
+        return Boolean(hasCfg && hasNd);
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Resolves a model base URL ensuring HuggingFace `/resolve/main/` and trailing slash.
+ * @param {string} modelUrl
+ * @returns {string}
+ */
+function resolveModelBaseUrl(modelUrl) {
+    let url = String(modelUrl || "").trim();
+    if (url.includes("huggingface.co/") && !url.includes("/resolve/")) {
+        url = url.replace(/\/+$/, "") + "/resolve/main/";
+    } else if (!url.endsWith("/")) {
+        url += "/";
+    }
+    return url;
+}
+
+/**
+ * Returns cached WebGPU support info to avoid redundant adapter probes.
+ */
+async function getGpuInfoCached() {
+    if (!cachedGpuInfoPromise) {
+        cachedGpuInfoPromise = checkWebGPUSupport().catch((err) => {
+            cachedGpuInfoPromise = null;
+            throw err;
+        });
+    }
+    return cachedGpuInfoPromise;
+}
+
+/**
+ * Returns model metadata, estimated download size, and cache status for both tiers.
+ * @returns {Promise<{
+ *   fast: { tier: "fast", modelId: string, sizeLabel: string, isCached: boolean },
+ *   balanced: { tier: "balanced", modelId: string, sizeLabel: string, isCached: boolean }
+ * }>}
+ */
+export async function getTierStatuses() {
+    let hasF16 = true;
+    try {
+        const gpuInfo = await getGpuInfoCached();
+        hasF16 = gpuInfo.supported ? gpuInfo.hasF16 : true;
+    } catch {
+        hasF16 = true;
+    }
+
+    const fastId = selectBestModel("fast", hasF16);
+    const balancedId = selectBestModel("balanced", hasF16);
+
+    const [fastCached, balancedCached] = await Promise.all([
+        safeHasModelInCache(fastId),
+        safeHasModelInCache(balancedId)
+    ]);
+
+    return {
+        fast: {
+            tier: "fast",
+            modelId: fastId,
+            sizeLabel: TIER_SIZE_LABELS.fast,
+            isCached: fastCached
+        },
+        balanced: {
+            tier: "balanced",
+            modelId: balancedId,
+            sizeLabel: TIER_SIZE_LABELS.balanced,
+            isCached: balancedCached
+        }
+    };
+}
+
+/**
+ * Cleanly aborts an in-flight foreground `initLLMEngine()` call.
+ */
+export function cancelActiveInit() {
+    if (!activeInitContext) return false;
+    const ctx = activeInitContext;
+    ctx.aborted = true;
+    try {
+        ctx.worker?.terminate();
+    } catch {
+        // Ignore worker termination errors
+    }
+    activeInitContext = null;
+    pendingInitPromise = null;
+    pendingTier = null;
+    singletonState = null;
+
+    if (typeof ctx.reject === "function") {
+        ctx.reject(createAbortError("Model initialization cancelled by user."));
+    }
+    return true;
+}
+
+/**
+ * Fetches a URL into a Cache Storage bucket unless already cached.
+ */
+async function cacheFileIfMissing(cache, url, { signal, optional = false } = {}) {
+    if (signal?.aborted) {
+        throw createAbortError("Background model download cancelled.");
+    }
+
+    const existing = await cache.match(url);
+    if (existing) {
+        return existing;
+    }
+
+    const response = await fetch(url, { signal });
+    if (!response.ok) {
+        if (optional && response.status === 404) {
+            return null;
+        }
+        throw new Error(`Failed to fetch ${url} (HTTP ${response.status})`);
+    }
+
+    const cloned = response.clone();
+    await cache.put(url, response);
+    return cloned;
+}
+
+/**
+ * Zero-VRAM background downloader that pre-populates Chrome's WebLLM Cache Storage buckets
+ * (`webllm/config`, `webllm/wasm`, `webllm/model`) while keeping any active model responsive.
+ *
+ * @param {"fast" | "balanced"} tier
+ * @param {{ onProgress?: (info: { progress: number, completedFiles: number, totalFiles: number, text: string }) => void, signal?: AbortSignal }} [options]
+ * @returns {Promise<{ modelId: string, completedFiles: number, totalFiles: number }>}
+ */
+export async function prefetchModelInBackground(tier, { onProgress, signal } = {}) {
+    if (signal?.aborted) {
+        throw createAbortError("Background model download cancelled.");
+    }
+    if (typeof caches === "undefined") {
+        throw new Error("Browser Cache Storage API is unavailable.");
+    }
+
+    const gpuInfo = await getGpuInfoCached();
+    if (!gpuInfo.supported) {
+        throw new Error(`WebGPU unavailable: ${gpuInfo.reason}`);
+    }
+
+    const modelId = selectBestModel(tier, gpuInfo.hasF16);
+    const modelRecord = (prebuiltAppConfig?.model_list || []).find((m) => m.model_id === modelId);
+    if (!modelRecord) {
+        throw new Error(`Model record not found in prebuiltAppConfig for "${modelId}".`);
+    }
+
+    const baseUrl = resolveModelBaseUrl(modelRecord.model);
+    const configUrl = `${baseUrl}mlc-chat-config.json`;
+    const ndarrayUrl = `${baseUrl}ndarray-cache.json`;
+    const wasmUrl = modelRecord.model_lib;
+
+    const [configCache, wasmCache, modelCache] = await Promise.all([
+        caches.open("webllm/config"),
+        caches.open("webllm/wasm"),
+        caches.open("webllm/model")
+    ]);
+
+    let completedFiles = 0;
+    let totalFiles = 4; // Initial estimate: config + ndarray + wasm + shards (updated after ndarray-cache.json)
+
+    const emitProgress = (text) => {
+        if (typeof onProgress === "function") {
+            const progress = totalFiles > 0 ? Math.min(1, completedFiles / totalFiles) : 0;
+            onProgress({ progress, completedFiles, totalFiles, text });
+        }
+    };
+
+    emitProgress(`Fetching metadata for ${modelId}...`);
+
+    // 1. Fetch & store mlc-chat-config.json (webllm/config & webllm/model) and ndarray-cache.json (webllm/model & webllm/config)
+    await cacheFileIfMissing(configCache, configUrl, { signal });
+    await cacheFileIfMissing(modelCache, configUrl, { signal });
+    completedFiles += 1;
+    emitProgress("Cached model configuration");
+
+    const ndarrayResponse = await cacheFileIfMissing(modelCache, ndarrayUrl, { signal });
+    await cacheFileIfMissing(configCache, ndarrayUrl, { signal });
+    const ndarrayData = await ndarrayResponse.clone().json();
+    completedFiles += 1;
+
+    // Deduplicate shard dataPaths from ndarray-cache.json
+    const shardPaths = Array.from(
+        new Set(
+            (Array.isArray(ndarrayData?.records) ? ndarrayData.records : [])
+                .map((rec) => rec?.dataPath)
+                .filter((p) => typeof p === "string" && p.trim().length > 0)
+        )
+    );
+
+    const optionalTokenizers = [
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "vocab.json",
+        "merges.txt"
+    ];
+
+    totalFiles = 2 + (wasmUrl ? 1 : 0) + optionalTokenizers.length + shardPaths.length;
+    emitProgress(`Downloading ${shardPaths.length} weight shards...`);
+
+    // 2. Fetch & store model_lib WASM binary into webllm/wasm
+    if (wasmUrl) {
+        await cacheFileIfMissing(wasmCache, wasmUrl, { signal });
+        completedFiles += 1;
+        emitProgress("Cached WebGPU WASM runtime");
+    }
+
+    // 3. Fetch & store tokenizer files (ignore 404 on optional files) into webllm/model
+    for (const fileName of optionalTokenizers) {
+        await cacheFileIfMissing(modelCache, `${baseUrl}${fileName}`, { signal, optional: true });
+        completedFiles += 1;
+        emitProgress(`Checked ${fileName}`);
+    }
+
+    // 4. Fetch & store every deduplicated shard into webllm/model
+    for (let i = 0; i < shardPaths.length; i++) {
+        const shardPath = shardPaths[i];
+        await cacheFileIfMissing(modelCache, `${baseUrl}${shardPath}`, { signal });
+        completedFiles += 1;
+        emitProgress(`Cached shard ${i + 1} of ${shardPaths.length}`);
+    }
+
+    return { modelId, completedFiles, totalFiles };
+}
+
+/**
  * Lazily initializes the singleton WebWorkerMLCEngine. Must be explicitly invoked by user action.
+ * Unloads any previously loaded tier before switching to a different tier.
  *
  * @param {{ tier?: "fast" | "balanced", onProgress?: (info: { progress: number, text: string, timeElapsed: number }) => void }} [options]
  * @returns {Promise<{ engine: object, modelId: string, gpuInfo: object }>}
@@ -204,43 +482,103 @@ export async function initLLMEngine({ tier = "fast", onProgress } = {}) {
         singletonState = null;
     }
 
+    const initCtx = { aborted: false, worker: null, reject: null };
+    activeInitContext = initCtx;
     pendingTier = tier;
-    pendingInitPromise = (async () => {
-        const gpuInfo = await checkWebGPUSupport();
-        if (!gpuInfo.supported) {
-            throw new Error(`WebGPU unavailable: ${gpuInfo.reason}`);
-        }
 
-        const modelId = selectBestModel(tier, gpuInfo.hasF16);
-        const worker = new Worker(new URL("./llmWorker.js", import.meta.url), { type: "module" });
+    const rawPromise = new Promise((resolve, reject) => {
+        initCtx.reject = reject;
 
-        try {
-            nativeJsonGrammarSupported = true;
-            const engine = await CreateWebWorkerMLCEngine(worker, modelId, {
-                initProgressCallback: (report) => {
-                    if (typeof onProgress === "function") {
-                        onProgress({
-                            progress: typeof report?.progress === "number" ? report.progress : 0,
-                            text: report?.text || "",
-                            timeElapsed: typeof report?.timeElapsed === "number" ? report.timeElapsed : 0
-                        });
+        (async () => {
+            const gpuInfo = await getGpuInfoCached();
+            if (initCtx.aborted) throw createAbortError("Model initialization cancelled by user.");
+            if (!gpuInfo.supported) {
+                throw new Error(`WebGPU unavailable: ${gpuInfo.reason}`);
+            }
+
+            const modelId = selectBestModel(tier, gpuInfo.hasF16);
+            const worker = new Worker(new URL("./llmWorker.js", import.meta.url), { type: "module" });
+            initCtx.worker = worker;
+
+            if (initCtx.aborted) {
+                worker.terminate();
+                throw createAbortError("Model initialization cancelled by user.");
+            }
+
+            try {
+                nativeJsonGrammarSupported = true;
+                const engine = await CreateWebWorkerMLCEngine(worker, modelId, {
+                    initProgressCallback: (report) => {
+                        if (initCtx.aborted) return;
+                        if (typeof onProgress === "function") {
+                            onProgress({
+                                progress: typeof report?.progress === "number" ? report.progress : 0,
+                                text: report?.text || "",
+                                timeElapsed: typeof report?.timeElapsed === "number" ? report.timeElapsed : 0
+                            });
+                        }
                     }
-                }
-            });
+                });
 
-            singletonState = { engine, modelId, gpuInfo, tier, worker };
-            return { engine, modelId, gpuInfo };
-        } catch (err) {
-            worker.terminate();
-            throw err;
-        }
-    })();
+                if (initCtx.aborted) {
+                    try {
+                        await engine?.unload?.();
+                    } catch {
+                        // Ignore cleanup errors
+                    }
+                    worker.terminate();
+                    throw createAbortError("Model initialization cancelled by user.");
+                }
+
+                singletonState = { engine, modelId, gpuInfo, tier, worker };
+                resolve({ engine, modelId, gpuInfo });
+            } catch (err) {
+                worker.terminate();
+                throw err;
+            }
+        })().catch(reject);
+    });
+
+    pendingInitPromise = rawPromise;
 
     try {
-        return await pendingInitPromise;
+        return await rawPromise;
     } finally {
-        pendingInitPromise = null;
-        pendingTier = null;
+        if (activeInitContext === initCtx) {
+            activeInitContext = null;
+        }
+        if (pendingInitPromise === rawPromise) {
+            pendingInitPromise = null;
+            pendingTier = null;
+        }
+    }
+}
+
+/**
+ * Stops an active streaming completion cleanly and signals WebLLM to interrupt generation.
+ */
+export async function stopGeneration() {
+    if (activeStreamControl) {
+        activeStreamControl.stopped = true;
+    }
+    const engine = singletonState?.engine;
+    if (!engine) return;
+
+    try {
+        if (typeof engine.interruptGenerate === "function") {
+            await Promise.race([
+                Promise.resolve(engine.interruptGenerate()),
+                new Promise((resolve) => setTimeout(resolve, 1200))
+            ]);
+        }
+    } catch {
+        try {
+            if (typeof engine.resetChat === "function") {
+                await engine.resetChat();
+            }
+        } catch {
+            // Ignore reset failure
+        }
     }
 }
 
@@ -360,23 +698,34 @@ function buildStrictJsonMessages(messages, jsonSchema) {
  * Executes a single WebLLM chat completion request (streaming or non-streaming).
  */
 async function executeChatCompletion(engine, request, stream, onToken) {
-    const response = await engine.chat.completions.create(request);
+    const streamControl = { stopped: false };
+    activeStreamControl = streamControl;
 
-    if (stream === true) {
-        let fullText = "";
-        for await (const chunk of response) {
-            const delta = chunk?.choices?.[0]?.delta?.content || "";
-            if (delta) {
-                fullText += delta;
-                if (typeof onToken === "function") {
-                    onToken(delta, fullText);
+    try {
+        const response = await engine.chat.completions.create(request);
+
+        if (stream === true) {
+            let fullText = "";
+            for await (const chunk of response) {
+                if (streamControl.stopped) break;
+                const delta = chunk?.choices?.[0]?.delta?.content || "";
+                if (delta) {
+                    fullText += delta;
+                    if (typeof onToken === "function") {
+                        onToken(delta, fullText);
+                    }
                 }
+                if (streamControl.stopped) break;
             }
+            return fullText;
         }
-        return fullText;
-    }
 
-    return response?.choices?.[0]?.message?.content ?? "";
+        return response?.choices?.[0]?.message?.content ?? "";
+    } finally {
+        if (activeStreamControl === streamControl) {
+            activeStreamControl = null;
+        }
+    }
 }
 
 /**

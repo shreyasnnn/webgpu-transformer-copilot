@@ -16,6 +16,10 @@ const ANOMALOUS_STATUSES = new Set(["HIGH", "LOW", "NAN_ERROR", "MISSING"]);
 const MAX_FOCUSED_STEPS = 8;
 const SEVERITY_PRIORITY = { CRITICAL: 0, WARNING: 1 };
 
+const SMALL_TALK_THANKS_REGEX = /^(?:thanks(?:\s+a\s+lot|\s+so\s+much)?|thank\s+you(?:\s+so\s+much)?|thankyou|ty|thx|ok|okay|k|got\s+it|understood|makes\s+sense|cool|great|awesome|nice|perfect|sounds\s+good|alright)$/i;
+const SMALL_TALK_GREETING_REGEX = /^(?:hi+|hello+|hey+|good\s+(?:morning|afternoon|evening)|howdy|greetings|bye|goodbye|see\s+ya)$/i;
+const DIAGNOSTIC_SIGNAL_REGEX = /\b(wrong|weird|high|low|error|errors|issue|issues|problem|problems|fix|check|audit|diagnose|trace|anomaly|anomalies|value|values|result|results|spike|off|why|help|bad|broken|nan)\b/i;
+
 const MATCH_FILLER_WORDS = new Set([
     "why", "is", "are", "was", "my", "the", "a", "an", "so", "high", "low",
     "wrong", "for", "of", "in", "on", "to", "how", "can", "i", "do", "we",
@@ -165,6 +169,10 @@ function extractRuleKeywords(rules) {
  * }}
  */
 export function detectVagueMultiPhaseAmbiguity(userQuestion, rules, compactIndex) {
+    if (!DIAGNOSTIC_SIGNAL_REGEX.test(String(userQuestion || ""))) {
+        return { isAmbiguous: false };
+    }
+
     const anomalies = Array.isArray(compactIndex?.anomalies) ? compactIndex.anomalies : [];
     if (anomalies.length < 2) {
         return { isAmbiguous: false };
@@ -460,6 +468,43 @@ export function buildFocusedContext(rules, evaluated, targetStepId, intent = "tr
         steps: Array.from(selected.values()),
         trace
     };
+}
+
+/**
+ * Lightweight small-talk / greeting / acknowledgement guard (zero LLM cost).
+ * Returns a `{ action: "CHAT", ... }` result for standalone conversational messages, or `null`.
+ *
+ * @param {string} userQuestion
+ * @returns {{ action: "CHAT", diagnosis: string, highlight_element_id: null, suggested_options: [] } | null}
+ */
+export function matchSmallTalk(userQuestion) {
+    const cleaned = String(userQuestion || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[.!?,]+$/g, "")
+        .trim();
+
+    if (!cleaned) return null;
+
+    if (SMALL_TALK_THANKS_REGEX.test(cleaned)) {
+        return {
+            action: "CHAT",
+            diagnosis: "You're welcome! Feel free to ask if you want me to trace another phase or help optimize a parameter.",
+            highlight_element_id: null,
+            suggested_options: []
+        };
+    }
+
+    if (SMALL_TALK_GREETING_REGEX.test(cleaned)) {
+        return {
+            action: "CHAT",
+            diagnosis: "Hi! I'm your local WebGPU Transformer Design Copilot. Ask me about any phase, unexpected value, or how to optimize a parameter.",
+            highlight_element_id: null,
+            suggested_options: []
+        };
+    }
+
+    return null;
 }
 
 /**
@@ -903,7 +948,13 @@ export function createCopilotController({ rules }) {
                 targetStepId = selectedStepId;
                 intent = inferIntent(userQuestion);
             } else {
-                // Deterministic step-name / token-overlap matcher before ambiguity gatekeeper & Turn 1 LLM
+                // 2a. Small-talk / greetings / acknowledgements guard (zero GPU wait)
+                const smallTalkReply = matchSmallTalk(userQuestion);
+                if (smallTalkReply) {
+                    return smallTalkReply;
+                }
+
+                // 2b. Deterministic step-name / token-overlap matcher before ambiguity gatekeeper & Turn 1 LLM
                 const queryMatch = matchStepsByQuery(userQuestion, rules, evaluated);
 
                 if (queryMatch.mode === "DIRECT") {
@@ -926,6 +977,40 @@ export function createCopilotController({ rules }) {
                             suggested_options: ambiguity.suggested_options,
                             diagnosis: null,
                             highlight_element_id: null
+                        };
+                    }
+
+                    // 2c. General conversational / conceptual questions without step match or audit signal
+                    if (!DIAGNOSTIC_SIGNAL_REGEX.test(userQuestion)) {
+                        onStage?.("Answering...");
+                        const chatMessages = [
+                            {
+                                role: "system",
+                                content:
+                                    "You are the local WebGPU Dry-Type 2-Limb Split-Bobbin Transformer Design Copilot. " +
+                                    "You can inspect live calculator inputs/outputs across 7 phases, trace root causes of out-of-range values, and suggest design optimizations. " +
+                                    "Answer the user's general question concisely in plain conversational text without dumping anomaly checklists."
+                            },
+                            {
+                                role: "user",
+                                content: userQuestion.trim()
+                            }
+                        ];
+
+                        const diagnosis = await generateCompletion({
+                            messages: chatMessages,
+                            stream: true,
+                            jsonMode: false,
+                            temperature: 0.3,
+                            maxTokens: 250,
+                            onToken
+                        });
+
+                        return {
+                            action: "CHAT",
+                            diagnosis,
+                            highlight_element_id: null,
+                            suggested_options: []
                         };
                     }
 
