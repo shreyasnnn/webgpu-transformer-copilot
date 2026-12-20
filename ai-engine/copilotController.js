@@ -273,6 +273,104 @@ export function detectVagueMultiPhaseAmbiguity(userQuestion, rules, compactIndex
 }
 
 /**
+ * Checks whether >= 2 anomalies across the calculator share a single unique upstream root cause.
+ * If exactly 1 anomalous root cause explains every flagged symptom, collapses the cascade so
+ * the copilot skips Turn 1 CLARIFY and diagnoses the root cause directly.
+ *
+ * @param {object} rules
+ * @param {object} evaluated
+ * @param {Array<object>} anomalies
+ * @returns {{ collapsed: boolean, rootStepId?: string, targetStepId?: string }}
+ */
+export function resolveSingleSharedRootCause(rules, evaluated, anomalies) {
+    if (!Array.isArray(anomalies) || anomalies.length < 2) {
+        return { collapsed: false };
+    }
+
+    const isZeroCollapseOnPositiveStep = (item) => {
+        const minAllowed = rules?.steps?.[item.step_id]?.bounds?.min_allowed;
+        const val = item.numeric !== undefined ? item.numeric : item.value;
+        return minAllowed !== null && minAllowed !== undefined && minAllowed > 0 && val === 0;
+    };
+
+    // Tier 1: Crash / Zero cascades (NAN_ERROR or value === 0 where min_allowed > 0)
+    const tier1Faults = anomalies.filter(
+        (item) => item.status === "NAN_ERROR" || isZeroCollapseOnPositiveStep(item)
+    );
+
+    // Tier 2: Other CRITICAL faults if no Tier-1 faults exist
+    const criticalFaults = anomalies.filter((item) => item.severity === "CRITICAL");
+
+    const pool = tier1Faults.length > 0
+        ? tier1Faults
+        : (criticalFaults.length > 0 ? criticalFaults : anomalies);
+
+    const rootCauseIds = new Set();
+
+    for (const item of pool) {
+        const trace = traceUpstream(rules, evaluated, item.step_id, 16);
+        const anomalousRoots = (trace.likelyRootCauses || []).filter((node) =>
+            ANOMALOUS_STATUSES.has(node.status)
+        );
+
+        if (anomalousRoots.length > 0) {
+            for (const root of anomalousRoots) {
+                rootCauseIds.add(root.step_id);
+            }
+        } else if (rules?.steps?.[item.step_id]?.role === "input") {
+            rootCauseIds.add(item.step_id);
+        }
+    }
+
+    if (rootCauseIds.size !== 1) {
+        return { collapsed: false };
+    }
+
+    const [rootStepId] = rootCauseIds;
+
+    const phaseNumberById = new Map();
+    const stepOrder = new Map();
+    let idx = 0;
+    for (const phase of rules?.phases || []) {
+        phaseNumberById.set(phase.phase_id, phase.phase_number ?? 0);
+        for (const sid of phase.step_ids || []) {
+            stepOrder.set(sid, idx++);
+        }
+    }
+
+    // Pick highest-impact symptom from pool: NAN_ERROR > zero-collapse > CRITICAL > latest-phase calculated step
+    const rankedSymptoms = pool.slice().sort((a, b) => {
+        const nanA = a.status === "NAN_ERROR" ? 0 : 1;
+        const nanB = b.status === "NAN_ERROR" ? 0 : 1;
+        if (nanA !== nanB) return nanA - nanB;
+
+        const zeroA = isZeroCollapseOnPositiveStep(a) ? 0 : 1;
+        const zeroB = isZeroCollapseOnPositiveStep(b) ? 0 : 1;
+        if (zeroA !== zeroB) return zeroA - zeroB;
+
+        const sevA = SEVERITY_PRIORITY[a.severity] ?? 99;
+        const sevB = SEVERITY_PRIORITY[b.severity] ?? 99;
+        if (sevA !== sevB) return sevA - sevB;
+
+        const calcA = rules?.steps?.[a.step_id]?.role === "calculated" ? 0 : 1;
+        const calcB = rules?.steps?.[b.step_id]?.role === "calculated" ? 0 : 1;
+        if (calcA !== calcB) return calcA - calcB;
+
+        const phaseA = phaseNumberById.get(a.phase_id) ?? 0;
+        const phaseB = phaseNumberById.get(b.phase_id) ?? 0;
+        if (phaseB !== phaseA) return phaseB - phaseA;
+
+        return (stepOrder.get(b.step_id) ?? -1) - (stepOrder.get(a.step_id) ?? -1);
+    });
+
+    return {
+        collapsed: true,
+        rootStepId,
+        targetStepId: rankedSymptoms[0]?.step_id || rootStepId
+    };
+}
+
+/**
  * Projects a traced node into the compact Turn-2 payload schema.
  * @param {object} node
  * @returns {object}
@@ -352,7 +450,7 @@ function findConnectingStepIds(nodeById, targetStepId, rootIds) {
  * }}
  */
 export function buildFocusedContext(rules, evaluated, targetStepId, intent = "troubleshoot") {
-    const trace = traceUpstream(rules, evaluated, targetStepId);
+    const trace = traceUpstream(rules, evaluated, targetStepId, 16);
     if (!trace.targetStep) {
         return {
             targetStep: null,
@@ -381,18 +479,19 @@ export function buildFocusedContext(rules, evaluated, targetStepId, intent = "tr
         ANOMALOUS_STATUSES.has(trace.targetStep.status);
 
     const selected = new Map();
-    const addStep = (node) => {
-        if (!node || selected.has(node.step_id) || selected.size >= MAX_FOCUSED_STEPS) return;
+    const addStep = (node, force = false) => {
+        if (!node || selected.has(node.step_id)) return;
+        if (!force && selected.size >= MAX_FOCUSED_STEPS) return;
         selected.set(node.step_id, toCompactStep(node));
     };
 
-    // 1. Always keep targetStep first
-    addStep(trace.targetStep);
+    // 1. Always keep targetStep first (never dropped by cap)
+    addStep(trace.targetStep, true);
 
     if (hasConfirmedFault) {
-        // Strictly prioritize anomalous root causes and anomalous intermediate chain before normal inputs
+        // NEVER let the 8-step cap drop any anomalousRootCauses
         for (const rootNode of anomalousRootCauses) {
-            addStep(rootNode);
+            addStep(rootNode, true);
         }
 
         const rootIds = new Set(anomalousRootCauses.map((n) => n.step_id));
@@ -400,29 +499,18 @@ export function buildFocusedContext(rules, evaluated, targetStepId, intent = "tr
             ? findConnectingStepIds(nodeById, trace.targetStep.step_id, rootIds)
             : new Set();
 
-        // Add anomalous intermediate steps connecting anomalousRootCauses -> targetStep
+        // Fill remaining slots ONLY with flagged intermediate cascade steps (no unrelated NORMAL clutter)
         const anomalousIntermediates = trace.chain.filter(
             (n) => ANOMALOUS_STATUSES.has(n.status) && (rootIds.size === 0 || connectingIds.has(n.step_id))
         );
         for (const node of anomalousIntermediates) {
-            addStep(node);
+            addStep(node, false);
         }
 
-        // Include any remaining anomalous steps in chain if slots remain
         for (const node of trace.chain) {
             if (selected.size >= MAX_FOCUSED_STEPS) break;
             if (ANOMALOUS_STATUSES.has(node.status)) {
-                addStep(node);
-            }
-        }
-
-        // Fill remaining slots with direct (depth 1) active steps (excluding INACTIVE and non-direct VIRTUAL)
-        for (const node of trace.chain) {
-            if (selected.size >= MAX_FOCUSED_STEPS) break;
-            if (node.status === "INACTIVE") continue;
-            if (node.status === "VIRTUAL" && node.depth !== 1) continue;
-            if (node.depth === 1 || connectingIds.has(node.step_id)) {
-                addStep(node);
+                addStep(node, false);
             }
         }
     } else {
@@ -798,7 +886,7 @@ function resolveHighlightElementId(rules, targetStepId, focused) {
  * Formats a clean, plain-English engineering bullet line for a step without exposing
  * raw JSON keys or JavaScript expressions.
  */
-function formatReadableStepBullet(step, rules) {
+function formatReadableStepBullet(step, rules, { includePitfall = false, includeDeps = true } = {}) {
     const rule = rules?.steps?.[step.step_id] || {};
     const phaseLabel = step.phase_id || "Step";
     const roleLabel = step.role === "input" ? "User Input" : "Calculated";
@@ -817,18 +905,24 @@ function formatReadableStepBullet(step, rules) {
         rangeText = ` | Allowed Range: ${b.min_allowed} to ${b.max_allowed}${unitSuffix}`;
     }
 
-    const upstreamNames = (rule.upstream_step_ids || [])
-        .map((upId) => rules?.steps?.[upId]?.step_name)
-        .filter(Boolean);
-    const depsText = upstreamNames.length > 0 ? ` | Driven by: ${upstreamNames.join(", ")}` : "";
+    let depsText = "";
+    if (includeDeps) {
+        const upstreamNames = (rule.upstream_step_ids || [])
+            .map((upId) => rules?.steps?.[upId]?.step_name)
+            .filter(Boolean);
+        depsText = upstreamNames.length > 0 ? ` | Driven by: ${upstreamNames.join(", ")}` : "";
+    }
 
-    const rawPitfall = Array.isArray(step.common_pitfalls) && step.common_pitfalls.length > 0
-        ? String(step.common_pitfalls[0])
-            .replace(/\b(parseFloat|Math\.\w+|app\.js|costModule\.js|swgData\.js|\.toFixed\(\d+\))\b/g, "")
-            .replace(/\s+/g, " ")
-            .trim()
-        : "";
-    const pitfallText = rawPitfall ? ` | Engineering Note: ${rawPitfall}` : "";
+    let pitfallText = "";
+    if (includePitfall) {
+        const rawPitfall = Array.isArray(step.common_pitfalls) && step.common_pitfalls.length > 0
+            ? String(step.common_pitfalls[0])
+                .replace(/\b(parseFloat|Math\.\w+|app\.js|costModule\.js|swgData\.js|\.toFixed\(\d+\))\b/g, "")
+                .replace(/\s+/g, " ")
+                .trim()
+            : "";
+        pitfallText = rawPitfall ? ` | Pitfall: ${rawPitfall}` : "";
+    }
 
     return `- [${phaseLabel} | ${roleLabel}] ${step.step_name}: ${valueText} | Status: ${step.status}${rangeText}${depsText}${pitfallText}`;
 }
@@ -837,40 +931,53 @@ function formatReadableStepBullet(step, rules) {
  * Builds clean plain-text Turn-2 system & user messages for Fault Mode or All-Normal Mode.
  */
 function buildTurn2Messages({ userQuestion, rules, focused, runtimeErrors }) {
-    const targetBullet = formatReadableStepBullet(focused.targetStep, rules);
     const errorLines = (runtimeErrors || []).map(
         (e) => `- ${e.message}${e.source ? ` (${e.source}${e.line ? `:${e.line}` : ""})` : ""}`
     );
 
     if (focused.hasConfirmedFault) {
         const systemPrompt =
-            "You are a senior transformer design engineer. Strictly use ONLY the flagged values and ranges given below—never invent ranges that are not listed. " +
+            "You are a senior transformer design engineer. Strictly use ONLY the values and ranges provided below—never invent ranges or causes not listed under CONFIRMED FAULTY INPUT(S). " +
             "NEVER tell the user to 'adjust the typical range'—always tell them to adjust the input value so it falls within the typical range.\n" +
             "Reply in 3 short bullets (under 140 words total):\n" +
-            "1. **Root Cause:** Name the exact flagged input (Phase, Step Name, current value vs typical range).\n" +
-            "2. **Why It Cascaded:** Trace the 2–4 step link to the target output in plain English.\n" +
-            "3. **Recommended Fix:** State the exact parameter and safe range to adjust.";
+            "1. **Root Cause:** Explicitly name EVERY input listed under CONFIRMED FAULTY INPUT(S) with its exact current value vs. typical range. NEVER blame TARGET SYMPTOM's own range or invent causes not listed under CONFIRMED FAULTY INPUT(S).\n" +
+            "2. **Why It Cascaded:** Briefly trace how those faulty input(s) propagated through CASCADE PATH to TARGET SYMPTOM.\n" +
+            "3. **Recommended Fix:** Give the exact adjustment and safe range for EVERY input listed under CONFIRMED FAULTY INPUT(S).";
 
-        const flaggedSteps = focused.steps.filter(
-            (s) => s.step_id !== focused.targetStep.step_id && ANOMALOUS_STATUSES.has(s.status)
+        const rootCauseIds = new Set(focused.anomalousRootCauses.map((n) => n.step_id));
+        const faultyInputs = focused.anomalousRootCauses.length > 0
+            ? focused.anomalousRootCauses.map((n) => toCompactStep(n))
+            : [focused.targetStep];
+
+        const cascadeSteps = focused.steps.filter(
+            (s) =>
+                s.step_id !== focused.targetStep.step_id &&
+                !rootCauseIds.has(s.step_id) &&
+                ANOMALOUS_STATUSES.has(s.status)
         );
-        const supportingSteps = focused.steps.filter(
-            (s) => s.step_id !== focused.targetStep.step_id && !ANOMALOUS_STATUSES.has(s.status)
-        );
+
+        const targetLine = formatReadableStepBullet(focused.targetStep, rules, {
+            includePitfall: false,
+            includeDeps: false
+        });
+        const faultyLines = faultyInputs
+            .map((s) => formatReadableStepBullet(s, rules, { includePitfall: true, includeDeps: false }))
+            .join("\n");
 
         const sections = [
             `Engineer Question: ${userQuestion.trim()}`,
-            `Target Output:\n${targetBullet}`
+            `TARGET SYMPTOM:\n${targetLine}`,
+            `CONFIRMED FAULTY INPUT(S):\n${faultyLines}`
         ];
-        if (flaggedSteps.length > 0) {
-            sections.push(`Flagged Upstream / Causal Chain:\n${flaggedSteps.map((s) => formatReadableStepBullet(s, rules)).join("\n")}`);
-        }
 
-        if (supportingSteps.length > 0) {
-            sections.push(`Supporting Context:\n${supportingSteps.map((s) => formatReadableStepBullet(s, rules)).join("\n")}`);
+        if (cascadeSteps.length > 0) {
+            const cascadeLines = cascadeSteps
+                .map((s) => formatReadableStepBullet(s, rules, { includePitfall: false, includeDeps: true }))
+                .join("\n");
+            sections.push(`CASCADE PATH:\n${cascadeLines}`);
         }
         if (errorLines.length > 0) {
-            sections.push(`Captured Browser Errors:\n${errorLines.join("\n")}`);
+            sections.push(`CAPTURED BROWSER ERRORS:\n${errorLines.join("\n")}`);
         }
 
         return [
@@ -880,6 +987,10 @@ function buildTurn2Messages({ userQuestion, rules, focused, runtimeErrors }) {
     }
 
     // All-Normal / Optimization Mode
+    const targetBullet = formatReadableStepBullet(focused.targetStep, rules, {
+        includePitfall: false,
+        includeDeps: true
+    });
     const systemPrompt =
         "You are a senior transformer design engineer. Inform the engineer clearly that ALL current parameters for this step are within normal bounds (no calculation fault detected). " +
         "Then suggest 2–3 adjustable geometric or design inputs from the provided upstream inputs (never suggest changing fixed material constants like steel density) if they still want to reduce or optimize the output. " +
@@ -898,12 +1009,12 @@ function buildTurn2Messages({ userQuestion, rules, focused, runtimeErrors }) {
         `Engineer Question: ${userQuestion.trim()}`,
         `Target Step (All Bounds Normal):\n${targetBullet}`,
         adjustableInputs.length > 0
-            ? `Adjustable Upstream Design Inputs:\n${adjustableInputs.map((s) => formatReadableStepBullet(s, rules)).join("\n")}`
-            : `Upstream Steps:\n${focused.steps.filter((s) => s.step_id !== focused.targetStep.step_id).map((s) => formatReadableStepBullet(s, rules)).join("\n")}`
+            ? `Adjustable Upstream Design Inputs:\n${adjustableInputs.map((s) => formatReadableStepBullet(s, rules, { includePitfall: true, includeDeps: false })).join("\n")}`
+            : `Upstream Steps:\n${focused.steps.filter((s) => s.step_id !== focused.targetStep.step_id).map((s) => formatReadableStepBullet(s, rules, { includePitfall: false, includeDeps: true })).join("\n")}`
     ];
 
     if (otherSteps.length > 0) {
-        sections.push(`Intermediate Design Steps:\n${otherSteps.map((s) => formatReadableStepBullet(s, rules)).join("\n")}`);
+        sections.push(`Intermediate Design Steps:\n${otherSteps.map((s) => formatReadableStepBullet(s, rules, { includePitfall: false, includeDeps: true })).join("\n")}`);
     }
 
     return [
@@ -971,116 +1082,125 @@ export function createCopilotController({ rules }) {
                 } else {
                     const ambiguity = detectVagueMultiPhaseAmbiguity(userQuestion, rules, compactIndex);
                     if (ambiguity.isAmbiguous) {
-                        return {
-                            action: "CLARIFY",
-                            clarification_question: ambiguity.clarification_question,
-                            suggested_options: ambiguity.suggested_options,
-                            diagnosis: null,
-                            highlight_element_id: null
-                        };
+                        const collapsedResult = resolveSingleSharedRootCause(rules, evaluated, compactIndex.anomalies);
+                        if (collapsedResult.collapsed) {
+                            console.debug("[Copilot] Collapsed multi-phase cascade to single root cause:", collapsedResult.rootStepId);
+                            targetStepId = collapsedResult.targetStepId;
+                            intent = "troubleshoot";
+                        } else {
+                            return {
+                                action: "CLARIFY",
+                                clarification_question: ambiguity.clarification_question,
+                                suggested_options: ambiguity.suggested_options,
+                                diagnosis: null,
+                                highlight_element_id: null
+                            };
+                        }
                     }
 
                     // 2c. General conversational / conceptual questions without step match or audit signal
-                    if (!DIAGNOSTIC_SIGNAL_REGEX.test(userQuestion)) {
-                        onStage?.("Answering...");
-                        const chatMessages = [
+                    if (targetStepId === null) {
+                        if (!DIAGNOSTIC_SIGNAL_REGEX.test(userQuestion)) {
+                            onStage?.("Answering...");
+                            const chatMessages = [
+                                {
+                                    role: "system",
+                                    content:
+                                        "You are the local WebGPU Dry-Type 2-Limb Split-Bobbin Transformer Design Copilot. " +
+                                        "You can inspect live calculator inputs/outputs across 7 phases, trace root causes of out-of-range values, and suggest design optimizations. " +
+                                        "Answer the user's general question concisely in plain conversational text without dumping anomaly checklists."
+                                },
+                                {
+                                    role: "user",
+                                    content: userQuestion.trim()
+                                }
+                            ];
+
+                            const diagnosis = await generateCompletion({
+                                messages: chatMessages,
+                                stream: true,
+                                jsonMode: false,
+                                temperature: 0.3,
+                                maxTokens: 250,
+                                onToken
+                            });
+
+                            return {
+                                action: "CHAT",
+                                diagnosis,
+                                highlight_element_id: null,
+                                suggested_options: []
+                            };
+                        }
+
+                        onStage?.("Analyzing doubt...");
+
+                        const triagePayload = {
+                            userQuestion: userQuestion.trim(),
+                            inferred_intent: inferIntent(userQuestion),
+                            phases: compactIndex.phases,
+                            anomalies: compactIndex.anomalies.slice(0, 10),
+                            candidate_steps: queryMatch.topMatches.slice(0, 8),
+                            runtime_errors: compactIndex.runtime_errors
+                        };
+
+                        const triageMessages = [
                             {
                                 role: "system",
                                 content:
-                                    "You are the local WebGPU Dry-Type 2-Limb Split-Bobbin Transformer Design Copilot. " +
-                                    "You can inspect live calculator inputs/outputs across 7 phases, trace root causes of out-of-range values, and suggest design optimizations. " +
-                                    "Answer the user's general question concisely in plain conversational text without dumping anomaly checklists."
+                                    "You are Stage-1 Triage for a Dry-Type 2-Limb Split-Bobbin Transformer design copilot. " +
+                                    "Inspect ONLY the userQuestion, phases summary, anomalies, candidate_steps, and runtime_errors. " +
+                                    "Return STRICT JSON with keys: " +
+                                    '{"action":"CLARIFY"|"DIAGNOSE","intent":"troubleshoot"|"optimize"|"explain","target_step_id":string|null,"clarification_question":string|null,"suggested_step_ids":string[]}. ' +
+                                    "Choose DIAGNOSE only if the question clearly identifies a single step_id from anomalies or candidate_steps. " +
+                                    "Choose CLARIFY if the question is ambiguous, broad, or could refer to multiple steps, providing up to 3 relevant step_ids in suggested_step_ids. " +
+                                    "Use exact step_id strings (e.g. P6_S13). NEVER invent step_ids not present in the payload."
                             },
                             {
                                 role: "user",
-                                content: userQuestion.trim()
+                                content: JSON.stringify(triagePayload)
                             }
                         ];
 
-                        const diagnosis = await generateCompletion({
-                            messages: chatMessages,
-                            stream: true,
-                            jsonMode: false,
-                            temperature: 0.3,
-                            maxTokens: 250,
-                            onToken
-                        });
-
-                        return {
-                            action: "CHAT",
-                            diagnosis,
-                            highlight_element_id: null,
-                            suggested_options: []
-                        };
-                    }
-
-                    onStage?.("Analyzing doubt...");
-
-                    const triagePayload = {
-                        userQuestion: userQuestion.trim(),
-                        inferred_intent: inferIntent(userQuestion),
-                        phases: compactIndex.phases,
-                        anomalies: compactIndex.anomalies.slice(0, 10),
-                        candidate_steps: queryMatch.topMatches.slice(0, 8),
-                        runtime_errors: compactIndex.runtime_errors
-                    };
-
-                    const triageMessages = [
-                        {
-                            role: "system",
-                            content:
-                                "You are Stage-1 Triage for a Dry-Type 2-Limb Split-Bobbin Transformer design copilot. " +
-                                "Inspect ONLY the userQuestion, phases summary, anomalies, candidate_steps, and runtime_errors. " +
-                                "Return STRICT JSON with keys: " +
-                                '{"action":"CLARIFY"|"DIAGNOSE","intent":"troubleshoot"|"optimize"|"explain","target_step_id":string|null,"clarification_question":string|null,"suggested_step_ids":string[]}. ' +
-                                "Choose DIAGNOSE only if the question clearly identifies a single step_id from anomalies or candidate_steps. " +
-                                "Choose CLARIFY if the question is ambiguous, broad, or could refer to multiple steps, providing up to 3 relevant step_ids in suggested_step_ids. " +
-                                "Use exact step_id strings (e.g. P6_S13). NEVER invent step_ids not present in the payload."
-                        },
-                        {
-                            role: "user",
-                            content: JSON.stringify(triagePayload)
+                        let triageResult = null;
+                        try {
+                            triageResult = await generateJSON({
+                                messages: triageMessages,
+                                jsonSchema: TURN_1_JSON_SCHEMA,
+                                stream: false,
+                                temperature: 0.1,
+                                maxTokens: 256
+                            });
+                        } catch {
+                            triageResult = {
+                                action: "CLARIFY",
+                                intent: inferIntent(userQuestion),
+                                target_step_id: null,
+                                clarification_question: "Which anomaly or parameter would you like me to inspect?",
+                                suggested_step_ids: compactIndex.anomalies.slice(0, 3).map((a) => a.step_id)
+                            };
                         }
-                    ];
 
-                    let triageResult = null;
-                    try {
-                        triageResult = await generateJSON({
-                            messages: triageMessages,
-                            jsonSchema: TURN_1_JSON_SCHEMA,
-                            stream: false,
-                            temperature: 0.1,
-                            maxTokens: 256
-                        });
-                    } catch {
-                        triageResult = {
-                            action: "CLARIFY",
-                            intent: inferIntent(userQuestion),
-                            target_step_id: null,
-                            clarification_question: "Which anomaly or parameter would you like me to inspect?",
-                            suggested_step_ids: compactIndex.anomalies.slice(0, 3).map((a) => a.step_id)
-                        };
+                        console.debug("[Copilot Turn 1 Raw]", triageResult);
+
+                        const decision = validateTriageDecision(triageResult, rules, compactIndex);
+
+                        if (decision.action === "CLARIFY") {
+                            const suggested_options = decision.suggested_step_ids.map((sid) =>
+                                formatSuggestedOption(rules, evaluated, sid)
+                            );
+                            return {
+                                action: "CLARIFY",
+                                clarification_question: decision.clarification_question,
+                                suggested_options,
+                                diagnosis: null,
+                                highlight_element_id: null
+                            };
+                        }
+
+                        targetStepId = decision.target_step_id;
+                        intent = decision.intent;
                     }
-
-                    console.debug("[Copilot Turn 1 Raw]", triageResult);
-
-                    const decision = validateTriageDecision(triageResult, rules, compactIndex);
-
-                    if (decision.action === "CLARIFY") {
-                        const suggested_options = decision.suggested_step_ids.map((sid) =>
-                            formatSuggestedOption(rules, evaluated, sid)
-                        );
-                        return {
-                            action: "CLARIFY",
-                            clarification_question: decision.clarification_question,
-                            suggested_options,
-                            diagnosis: null,
-                            highlight_element_id: null
-                        };
-                    }
-
-                    targetStepId = decision.target_step_id;
-                    intent = decision.intent;
                 }
             }
 

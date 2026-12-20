@@ -73,6 +73,18 @@ export function evaluateSnapshot(rules, snapshot) {
     const evaluatedSteps = {};
     const anomalies = [];
 
+    const phase7InputIds = Object.keys(ruleSteps).filter(
+        (id) => ruleSteps[id]?.phase_id === "P7" && ruleSteps[id]?.role === "input"
+    );
+    const phase7PriceIds = phase7InputIds.length > 0 ? phase7InputIds : PHASE7_PRICE_STEP_IDS;
+    const noPhase7PricesEntered = phase7PriceIds.every((pid) => {
+        const pState = snapshotSteps[pid];
+        if (!pState || pState.isMissing === true) return true;
+        if (pState.numeric === 0) return true;
+        const rawStr = typeof pState.raw === "string" ? pState.raw.trim() : "";
+        return rawStr === "" || rawStr === "-";
+    });
+
     const allStepIds = new Set([...Object.keys(ruleSteps), ...Object.keys(snapshotSteps)]);
 
     for (const stepId of allStepIds) {
@@ -101,13 +113,25 @@ export function evaluateSnapshot(rules, snapshot) {
         const expectsNumeric = hasAnyNumericBound(bounds);
         const explicitNaNString = typeof raw === "string" && raw.trim().toLowerCase() === "nan";
 
-        const allPhase7PricesMissing =
-            stepId === "P7_S12" &&
+        const isZeroOrEmpty =
+            stepState.isMissing === true ||
+            numeric === 0 ||
+            raw === null ||
+            raw === undefined ||
+            (typeof raw === "string" && (raw.trim() === "" || raw.trim() === "-"));
+
+        const unfilledPhase7Calculated =
+            noPhase7PricesEntered &&
+            rule.phase_id === "P7" &&
+            rule.role === "calculated" &&
+            isZeroOrEmpty;
+
+        const isZeroViolation =
+            !isHidden &&
             numeric === 0 &&
-            PHASE7_PRICE_STEP_IDS.every((pid) => {
-                const pState = snapshotSteps[pid];
-                return !pState || pState.isMissing === true;
-            });
+            bounds.min_allowed !== null &&
+            bounds.min_allowed !== undefined &&
+            bounds.min_allowed > 0;
 
         let status = "NORMAL";
         let severity = null;
@@ -115,15 +139,19 @@ export function evaluateSnapshot(rules, snapshot) {
 
         if (rule.is_virtual === true) {
             status = "VIRTUAL";
-        } else if (isHidden || allPhase7PricesMissing) {
+        } else if (isHidden || unfilledPhase7Calculated) {
             status = "INACTIVE";
-            if (allPhase7PricesMissing) {
+            if (unfilledPhase7Calculated) {
                 reason = "Phase 7 unit prices are not entered yet";
             }
         } else if (stepState.isNaN === true && (expectsNumeric || explicitNaNString)) {
             status = "NAN_ERROR";
             severity = "CRITICAL";
             reason = `Non-numeric or NaN value (${String(raw)})`;
+        } else if (isZeroViolation) {
+            status = "LOW";
+            severity = "CRITICAL";
+            reason = `Zero value below min_allowed (${bounds.min_allowed})`;
         } else if (stepState.isMissing === true) {
             status = "MISSING";
             severity = "WARNING";
@@ -318,7 +346,7 @@ function buildTraceNode(stepId, rule, evaluated, depth) {
  *   likelyRootCauses: Array<object>
  * }}
  */
-export function traceUpstream(rules, evaluatedResult, targetStepId, maxDepth = 6) {
+export function traceUpstream(rules, evaluatedResult, targetStepId, maxDepth = 16) {
     const ruleSteps = (rules?.steps && typeof rules.steps === "object") ? rules.steps : {};
     const evaluatedSteps = (evaluatedResult?.evaluatedSteps && typeof evaluatedResult.evaluatedSteps === "object")
         ? evaluatedResult.evaluatedSteps
@@ -332,7 +360,7 @@ export function traceUpstream(rules, evaluatedResult, targetStepId, maxDepth = 6
         };
     }
 
-    const depthLimit = (Number.isFinite(maxDepth) && maxDepth >= 0) ? Math.floor(maxDepth) : 6;
+    const depthLimit = (Number.isFinite(maxDepth) && maxDepth >= 0) ? Math.floor(maxDepth) : 16;
     const targetNode = buildTraceNode(targetStepId, ruleSteps[targetStepId], evaluatedSteps[targetStepId], 0);
 
     // BFS traversal backward through upstream_step_ids with visited set to avoid duplicates

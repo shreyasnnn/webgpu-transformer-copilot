@@ -29,10 +29,73 @@ const TIER_SIZE_LABELS = {
 let singletonState = null; // { engine, modelId, gpuInfo, tier, worker }
 let pendingInitPromise = null;
 let pendingTier = null;
+let lastTier = null;
 let activeInitContext = null; // { aborted, worker, reject }
 let activeStreamControl = null; // { stopped }
 let cachedGpuInfoPromise = null;
 let nativeJsonGrammarSupported = true;
+
+const WEBGPU_FATAL_PATTERNS = [
+    "devicelost",
+    "device lost",
+    "outofmemory",
+    "out of memory",
+    "oom",
+    "instance dropped",
+    "disposed",
+    "worker terminated",
+    "gpu"
+];
+
+/**
+ * Checks whether an error indicates WebGPU context loss, device OOM, or worker crash.
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+export function isWebGPUFatalError(err) {
+    if (!err) return false;
+    const text = `${err?.name || ""} ${err?.message || ""}`.toLowerCase();
+    if (!text.trim()) return false;
+    return WEBGPU_FATAL_PATTERNS.some((pattern) => text.includes(pattern));
+}
+
+/**
+ * Safely terminates any active worker and resets singleton engine state while preserving `lastTier`
+ * so subsequent completions can auto-reinitialize from local Cache Storage.
+ * @param {Error} [pendingRejectError]
+ */
+function resetEngineState(pendingRejectError = null) {
+    lastTier = singletonState?.tier ?? pendingTier ?? lastTier;
+
+    const initCtx = activeInitContext;
+    if (initCtx) {
+        initCtx.aborted = true;
+        try {
+            initCtx.worker?.terminate();
+        } catch {
+            // Ignore worker termination errors
+        }
+    }
+
+    if (singletonState?.worker && singletonState.worker !== initCtx?.worker) {
+        try {
+            singletonState.worker.terminate();
+        } catch {
+            // Ignore worker termination errors
+        }
+    }
+
+    singletonState = null;
+    pendingInitPromise = null;
+    pendingTier = null;
+    activeInitContext = null;
+    activeStreamControl = null;
+    nativeJsonGrammarSupported = true;
+
+    if (pendingRejectError && typeof initCtx?.reject === "function") {
+        initCtx.reject(pendingRejectError);
+    }
+}
 
 /**
  * Probes WebGPU availability, shader-f16 support, mobile/touch form factor, and device memory.
@@ -307,6 +370,9 @@ export function cancelActiveInit() {
     activeInitContext = null;
     pendingInitPromise = null;
     pendingTier = null;
+    if (!singletonState) {
+        lastTier = null;
+    }
     singletonState = null;
 
     if (typeof ctx.reject === "function") {
@@ -485,6 +551,7 @@ export async function initLLMEngine({ tier = "fast", onProgress } = {}) {
     const initCtx = { aborted: false, worker: null, reject: null };
     activeInitContext = initCtx;
     pendingTier = tier;
+    lastTier = tier;
 
     const rawPromise = new Promise((resolve, reject) => {
         initCtx.reject = reject;
@@ -498,6 +565,14 @@ export async function initLLMEngine({ tier = "fast", onProgress } = {}) {
 
             const modelId = selectBestModel(tier, gpuInfo.hasF16);
             const worker = new Worker(new URL("./llmWorker.js", import.meta.url), { type: "module" });
+            worker.onerror = (event) => {
+                console.warn("[Copilot] WebLLM worker error detected; resetting engine state.", event?.message || event);
+                resetEngineState(new Error("WebLLM worker crashed during execution."));
+            };
+            worker.onmessageerror = (event) => {
+                console.warn("[Copilot] WebLLM worker message error detected; resetting engine state.", event);
+                resetEngineState(new Error("WebLLM worker message serialization failed."));
+            };
             initCtx.worker = worker;
 
             if (initCtx.aborted) {
@@ -755,6 +830,9 @@ export async function generateCompletion({
     if (pendingInitPromise) {
         await pendingInitPromise;
     }
+    if (!singletonState?.engine && lastTier) {
+        await initLLMEngine({ tier: lastTier });
+    }
     if (!singletonState?.engine) {
         throw new Error("LLM engine is not initialized. Call initLLMEngine() first.");
     }
@@ -764,51 +842,61 @@ export async function generateCompletion({
 
     let text = "";
 
-    if (jsonMode === true && nativeJsonGrammarSupported === true) {
-        const responseFormat = jsonSchema
-            ? {
-                type: "json_object",
-                schema: typeof jsonSchema === "string" ? jsonSchema : JSON.stringify(jsonSchema)
+    try {
+        if (jsonMode === true && nativeJsonGrammarSupported === true) {
+            const responseFormat = jsonSchema
+                ? {
+                    type: "json_object",
+                    schema: typeof jsonSchema === "string" ? jsonSchema : JSON.stringify(jsonSchema)
+                }
+                : { type: "json_object" };
+
+            const nativeRequest = {
+                messages,
+                stream: Boolean(stream),
+                temperature,
+                max_tokens: maxTokens,
+                response_format: responseFormat
+            };
+
+            try {
+                text = await executeChatCompletion(singletonState.engine, nativeRequest, stream, onToken);
+            } catch (err) {
+                if (!isGrammarMatcherError(err)) {
+                    throw err;
+                }
+                nativeJsonGrammarSupported = false;
+                console.warn("[Copilot] Native JSON grammar unsupported for this model; switching to prompt-enforced JSON mode.");
+
+                const fallbackRequest = {
+                    messages: buildStrictJsonMessages(messages, jsonSchema),
+                    stream: Boolean(stream),
+                    temperature,
+                    max_tokens: maxTokens
+                };
+                text = await executeChatCompletion(singletonState.engine, fallbackRequest, stream, onToken);
             }
-            : { type: "json_object" };
+        } else {
+            const effectiveMessages = jsonMode === true
+                ? buildStrictJsonMessages(messages, jsonSchema)
+                : messages;
 
-        const nativeRequest = {
-            messages,
-            stream: Boolean(stream),
-            temperature,
-            max_tokens: maxTokens,
-            response_format: responseFormat
-        };
-
-        try {
-            text = await executeChatCompletion(singletonState.engine, nativeRequest, stream, onToken);
-        } catch (err) {
-            if (!isGrammarMatcherError(err)) {
-                throw err;
-            }
-            nativeJsonGrammarSupported = false;
-            console.warn("[Copilot] Native JSON grammar unsupported for this model; switching to prompt-enforced JSON mode.");
-
-            const fallbackRequest = {
-                messages: buildStrictJsonMessages(messages, jsonSchema),
+            const request = {
+                messages: effectiveMessages,
                 stream: Boolean(stream),
                 temperature,
                 max_tokens: maxTokens
             };
-            text = await executeChatCompletion(singletonState.engine, fallbackRequest, stream, onToken);
+            text = await executeChatCompletion(singletonState.engine, request, stream, onToken);
         }
-    } else {
-        const effectiveMessages = jsonMode === true
-            ? buildStrictJsonMessages(messages, jsonSchema)
-            : messages;
-
-        const request = {
-            messages: effectiveMessages,
-            stream: Boolean(stream),
-            temperature,
-            max_tokens: maxTokens
-        };
-        text = await executeChatCompletion(singletonState.engine, request, stream, onToken);
+    } catch (err) {
+        if (isWebGPUFatalError(err)) {
+            resetEngineState();
+            throw new Error(
+                "WebGPU context was interrupted (sleep or memory limit). Engine reset—send your message again to reload from local cache."
+            );
+        }
+        throw err;
     }
 
     if (jsonMode === true) {
