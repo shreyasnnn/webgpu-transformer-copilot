@@ -209,6 +209,7 @@ export function evaluateSnapshot(rules, snapshot) {
     return {
         evaluatedSteps,
         anomalies,
+        diagrams: Array.isArray(snapshot?.diagrams) ? snapshot.diagrams : [],
         runtime_errors: Array.isArray(snapshot?.runtime_errors) ? snapshot.runtime_errors : []
     };
 }
@@ -293,11 +294,31 @@ export function buildCompactIndex(rules, evaluatedResult) {
         unit: item.unit
     }));
 
+    const compactDiagrams = (Array.isArray(evaluatedResult?.diagrams) ? evaluatedResult.diagrams : []).map((d) => ({
+        diagram_id: d.diagram_id,
+        title: d.title,
+        phase_id: d.phase_id ?? null,
+        is_visible: Boolean(d.is_visible),
+        diagram_status: d.diagram_status,
+        missing_required_count: Array.isArray(d.missing_required_steps) ? d.missing_required_steps.length : 0,
+        flagged_metrics: (Array.isArray(d.metrics) ? d.metrics : [])
+            .filter((m) => m.status === "OVERFLOW" || m.status === "TIGHT")
+            .map((m) => ({
+                metric_id: m.metric_id ?? null,
+                label: m.label,
+                step_id: m.step_id ?? null,
+                value: m.numeric !== null && m.numeric !== undefined ? m.numeric : m.raw,
+                unit: m.unit ?? "",
+                status: m.status
+            }))
+    }));
+
     return {
         topology_id: rules?.topology_id ?? null,
         phases: compactPhases,
         anomalies: compactAnomalies,
         missing_inputs: compactMissingInputs,
+        diagrams: compactDiagrams,
         runtime_errors: Array.isArray(evaluatedResult?.runtime_errors) ? evaluatedResult.runtime_errors : []
     };
 }
@@ -450,6 +471,168 @@ export function traceUpstream(rules, evaluatedResult, targetStepId, maxDepth = 1
 
     return {
         targetStep: targetNode,
+        chain,
+        likelyRootCauses
+    };
+}
+
+/**
+ * Traces upstream calculation dependencies for a diagram's warning/overflow metrics
+ * (or its missing prerequisite steps when hidden) using `traceUpstream()`.
+ *
+ * @param {object} rules
+ * @param {{ evaluatedSteps: Record<string, object> }} evaluatedResult
+ * @param {object} diagramState
+ * @param {number} [maxDepth=16]
+ * @returns {{
+ *   diagram_id: string|null,
+ *   title: string|null,
+ *   diagram_status: string|null,
+ *   traced_step_ids: string[],
+ *   chain: Array<object>,
+ *   likelyRootCauses: Array<object>
+ * }}
+ */
+export function traceDiagram(rules, evaluatedResult, diagramState, maxDepth = 16) {
+    if (!diagramState || typeof diagramState !== "object") {
+        return {
+            diagram_id: null,
+            title: null,
+            diagram_status: null,
+            traced_step_ids: [],
+            chain: [],
+            likelyRootCauses: []
+        };
+    }
+
+    const ruleSteps = (rules?.steps && typeof rules.steps === "object") ? rules.steps : {};
+    const evaluatedSteps = (evaluatedResult?.evaluatedSteps && typeof evaluatedResult.evaluatedSteps === "object")
+        ? evaluatedResult.evaluatedSteps
+        : {};
+
+    const seedStepIds = [];
+    const seenSeed = new Set();
+    const pushSeed = (sid) => {
+        if (typeof sid === "string" && Object.prototype.hasOwnProperty.call(ruleSteps, sid) && !seenSeed.has(sid)) {
+            seenSeed.add(sid);
+            seedStepIds.push(sid);
+        }
+    };
+
+    const metrics = Array.isArray(diagramState.metrics) ? diagramState.metrics : [];
+
+    if (!diagramState.is_visible) {
+        for (const m of diagramState.missing_required_steps || []) {
+            pushSeed(m.step_id);
+        }
+        for (const reqId of diagramState.visibility?.required_step_ids || []) {
+            pushSeed(reqId);
+        }
+    } else {
+        const flaggedMetrics = metrics.filter((m) => m.status === "OVERFLOW" || m.status === "TIGHT");
+        const targetMetrics = flaggedMetrics.length > 0 ? flaggedMetrics : metrics;
+        for (const m of targetMetrics) {
+            if (m.step_id && Object.prototype.hasOwnProperty.call(ruleSteps, m.step_id)) {
+                pushSeed(m.step_id);
+            } else {
+                for (const upId of m.upstream_step_ids || []) {
+                    pushSeed(upId);
+                }
+            }
+        }
+        // Always include upstream seeds from any explicitly flagged metric if step_id also had upstreams
+        for (const m of flaggedMetrics) {
+            for (const upId of m.upstream_step_ids || []) {
+                pushSeed(upId);
+            }
+        }
+    }
+
+    const chainMap = new Map();
+    const rootMap = new Map();
+
+    for (const sid of seedStepIds) {
+        const res = traceUpstream(rules, evaluatedResult, sid, maxDepth);
+        if (res.targetStep && !chainMap.has(res.targetStep.step_id)) {
+            chainMap.set(res.targetStep.step_id, res.targetStep);
+        }
+        for (const node of res.chain || []) {
+            if (!chainMap.has(node.step_id)) {
+                chainMap.set(node.step_id, node);
+            } else {
+                const prev = chainMap.get(node.step_id);
+                if (node.depth < prev.depth) {
+                    chainMap.set(node.step_id, node);
+                }
+            }
+        }
+        for (const root of res.likelyRootCauses || []) {
+            if (!rootMap.has(root.step_id)) {
+                rootMap.set(root.step_id, root);
+            }
+        }
+        // If seed itself is a missing/anomalous input, ensure it's in rootMap
+        const seedEval = evaluatedSteps[sid];
+        if (seedEval && ruleSteps[sid]?.role === "input" && ANOMALY_STATUSES.has(seedEval.status)) {
+            if (!rootMap.has(sid)) {
+                rootMap.set(sid, buildTraceNode(sid, ruleSteps[sid], seedEval, 0));
+            }
+        }
+    }
+
+    const MODE_TOGGLE_REGEX = /\b(wire type|mode|toggle)\b|select.*type/i;
+    const PHYSICAL_SIZING_LEVER_REGEX = /\b(lamination|window|stack|bobbin|turns|gauge|swg|diameter|breadth|height|paper|insulation|clearance|flux|current density|radial|width)\b/i;
+
+    const sanitizeDiagramNode = (node) => {
+        const keepPitfalls = REAL_ANOMALY_STATUSES.has(node.status) && !MODE_TOGGLE_REGEX.test(node.step_name || "");
+        return {
+            ...node,
+            common_pitfalls: keepPitfalls ? [...(node.common_pitfalls || [])] : []
+        };
+    };
+
+    const isFilteredModeToggle = (node) =>
+        MODE_TOGGLE_REGEX.test(node.step_name || "") && !REAL_ANOMALY_STATUSES.has(node.status);
+
+    const chain = Array.from(chainMap.values())
+        .filter((node) => !isFilteredModeToggle(node) && node.status !== "INACTIVE")
+        .sort((a, b) => a.depth - b.depth)
+        .map(sanitizeDiagramNode);
+
+    const allRoots = Array.from(rootMap.values())
+        .filter((node) => !isFilteredModeToggle(node) && (node.status !== "INACTIVE" || !diagramState.is_visible));
+
+    const anomalousRoots = allRoots.filter((r) => ANOMALY_STATUSES.has(r.status));
+    const physicalLeverRank = (node) => {
+        const name = node.step_name || "";
+        if (/\b(lamination|bobbin|stack)\b/i.test(name)) return 0;
+        if (/\b(insulation|clearance|paper|flux|current density)\b/i.test(name)) return 1;
+        if (/\bcustom\b/i.test(name)) return 3;
+        if (PHYSICAL_SIZING_LEVER_REGEX.test(name)) return 2;
+        return 3;
+    };
+
+    const likelyRootCauses = (anomalousRoots.length > 0 ? anomalousRoots : allRoots)
+        .slice()
+        .sort((a, b) => {
+            const sevA = SEVERITY_RANK[a.severity] ?? 99;
+            const sevB = SEVERITY_RANK[b.severity] ?? 99;
+            if (sevA !== sevB) return sevA - sevB;
+            const physA = physicalLeverRank(a);
+            const physB = physicalLeverRank(b);
+            if (physA !== physB) return physA - physB;
+            const roleA = a.role === "input" ? 0 : 1;
+            const roleB = b.role === "input" ? 0 : 1;
+            if (roleA !== roleB) return roleA - roleB;
+            return a.depth - b.depth;
+        })
+        .map(sanitizeDiagramNode);
+
+    return {
+        diagram_id: diagramState.diagram_id ?? null,
+        title: diagramState.title ?? null,
+        diagram_status: diagramState.diagram_status ?? null,
+        traced_step_ids: seedStepIds,
         chain,
         likelyRootCauses
     };

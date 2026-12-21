@@ -1,0 +1,2730 @@
+{
+  "topology_id": "ei-core-transformer",
+  "name": "EI Core Single-Phase Transformer",
+  "topology_name": "EI Core Single-Phase Transformer",
+  "phases": [
+    {
+      "phase_id": "P1",
+      "phase_number": 1,
+      "title": "Phase 1: Initial Workshop Selection",
+      "step_ids": [
+        "P1_S1",
+        "P1_S2",
+        "P1_S3",
+        "P1_S4",
+        "P1_S5",
+        "P1_S6",
+        "P1_S7",
+        "P1_S8",
+        "P1_S9"
+      ]
+    },
+    {
+      "phase_id": "P2",
+      "phase_number": 2,
+      "title": "Phase 2: Core & Winding Calculations",
+      "step_ids": [
+        "P2_S1",
+        "P2_S2",
+        "P2_S3",
+        "P2_S4",
+        "P2_S5",
+        "P2_S6",
+        "P2_S7",
+        "P2_S8",
+        "P2_S9"
+      ]
+    },
+    {
+      "phase_id": "P3",
+      "phase_number": 3,
+      "title": "Phase 3: Primary Winding Design",
+      "step_ids": [
+        "P3_S1",
+        "P3_S2",
+        "P3_S3",
+        "P3_S4",
+        "P3_S5",
+        "P3_S6",
+        "P3_S7",
+        "P3_S8",
+        "P3_S9",
+        "P3_S10",
+        "P3_S11",
+        "P3_S12",
+        "P3_S13",
+        "P3_S14",
+        "P3_S15",
+        "P3_S16",
+        "P3_S17",
+        "P3_S18",
+        "P3_S19",
+        "P3_S20",
+        "P3_S21",
+        "P3_S22",
+        "P3_S23",
+        "P3_S24",
+        "P3_S25",
+        "P3_S26",
+        "P3_S27",
+        "P3_S28",
+        "P3_S29",
+        "P3_S30",
+        "P3_S31"
+      ]
+    },
+    {
+      "phase_id": "P4",
+      "phase_number": 4,
+      "title": "Phase 4: Secondary Winding Design",
+      "step_ids": [
+        "P4_S1",
+        "P4_S2",
+        "P4_S3",
+        "P4_S4",
+        "P4_S5",
+        "P4_S6",
+        "P4_S7",
+        "P4_S8",
+        "P4_S9",
+        "P4_S10",
+        "P4_S11",
+        "P4_S12",
+        "P4_S13",
+        "P4_S14",
+        "P4_S15",
+        "P4_S16",
+        "P4_S17",
+        "P4_S18",
+        "P4_S19",
+        "P4_S20",
+        "P4_S21",
+        "P4_S22",
+        "P4_S23",
+        "P4_S24",
+        "P4_S25"
+      ]
+    },
+    {
+      "phase_id": "P5",
+      "phase_number": 5,
+      "title": "Phase 5: Final Core Assembly & Mechanical Design",
+      "step_ids": [
+        "P5_S1",
+        "P5_S2",
+        "P5_S3",
+        "P5_S4",
+        "P5_S5",
+        "P5_S6",
+        "P5_S7",
+        "P5_S8",
+        "P5_S9",
+        "P5_S10",
+        "P5_S11",
+        "P5_S12",
+        "P5_S13",
+        "P5_S14",
+        "P5_S15",
+        "P5_S16",
+        "P5_S17",
+        "P5_S18",
+        "P5_S19",
+        "P5_S20",
+        "P5_S21"
+      ]
+    },
+    {
+      "phase_id": "P6",
+      "phase_number": 6,
+      "title": "Phase 6: Material Cost Estimation (Summary Modal)",
+      "step_ids": [
+        "P6_S1",
+        "P6_S2",
+        "P6_S3",
+        "P6_S4",
+        "P6_S5"
+      ]
+    }
+  ],
+  "diagrams": [
+    {
+      "diagram_id": "ei_lamination_profile",
+      "title": "EI Lamination Profile Diagram",
+      "phase_id": "P1",
+      "container_dom_id": "laminationDiagramCard_p1",
+      "render_dom_id": "laminationSvgContainer_p1",
+      "analysis_container_dom_id": "clearanceAnalysisContainer_p1",
+      "keywords": [
+        "ei lamination",
+        "lamination profile",
+        "clearance analysis",
+        "remaining clearance",
+        "window fit",
+        "winding fit",
+        "svg",
+        "bobbin fit"
+      ],
+      "visibility": {
+        "required_step_ids": [
+          "P1_S4",
+          "P1_S6",
+          "P1_S1",
+          "P1_S2",
+          "P2_S5",
+          "P2_S2",
+          "P2_S3",
+          "P3_S1",
+          "P5_S9",
+          "P5_S10"
+        ],
+        "appears_when": "Appears automatically once an EI Lamination Type, Bobbin Size, and core electrical inputs (voltages, current, frequency, flux density, current density, and clearance gaps) are valid and positive.",
+        "hidden_until": "Remains hidden (showing the waiting placeholder) until a lamination profile is selected and window-fit dimensions are calculated."
+      },
+      "legend": [
+        {
+          "color": "#ff9800",
+          "label": "Occupied Winding Area",
+          "meaning": "Orange regions representing combined radial winding thickness (primary + secondary coil build + insulation gap + mechanical clearance) and maximum coil axial height inside both window halves."
+        },
+        {
+          "color": "#8bc34a",
+          "label": "Remaining Free Space",
+          "meaning": "Green regions representing unused free clearance inside the EI lamination window between the outer winding face and core legs."
+        },
+        {
+          "color": "#cfd8dc",
+          "label": "E-Core & I-Core Steel Stack",
+          "meaning": "Grey structural profile showing the E-lamination center tongue, outer legs, and mating I-bar core width."
+        }
+      ],
+      "annotations": [
+        {
+          "label": "A",
+          "meaning": "E-Core Center Limb / Tongue Width",
+          "step_id": "P1_S5",
+          "dom_element_id": "p1TongueWidth",
+          "multiplier": 10,
+          "svg_text_pattern": "A:\\s*([\\d.]+)",
+          "unit": "mm"
+        },
+        {
+          "label": "D",
+          "meaning": "Outer E-Core Leg Width",
+          "step_id": null,
+          "dom_element_id": null,
+          "svg_text_pattern": "D:\\s*([\\d.]+)",
+          "unit": "mm"
+        },
+        {
+          "label": "E",
+          "meaning": "Top Spine / Back Yoke Width",
+          "step_id": null,
+          "dom_element_id": null,
+          "svg_text_pattern": "E:\\s*([\\d.]+)",
+          "unit": "mm"
+        },
+        {
+          "label": "F",
+          "meaning": "Window Axial Height / Coil Length",
+          "step_id": "P5_S17",
+          "dom_element_id": "ca_availH_p1",
+          "svg_text_pattern": "F:\\s*([\\d.]+)",
+          "unit": "mm"
+        },
+        {
+          "label": "G",
+          "meaning": "Window Radial Gap Width",
+          "step_id": "P5_S13",
+          "dom_element_id": "ca_availW_p1",
+          "svg_text_pattern": "G:\\s*([\\d.]+)",
+          "unit": "mm"
+        },
+        {
+          "label": "W",
+          "meaning": "Occupied Radial Winding Width",
+          "step_id": "P5_S14",
+          "dom_element_id": "ca_occW_p1",
+          "svg_text_pattern": "W:\\s*([\\d.]+)",
+          "unit": "mm"
+        },
+        {
+          "label": "Height",
+          "meaning": "Overall E-Core & I-Core Profile Height",
+          "step_id": null,
+          "dom_element_id": null,
+          "svg_text_pattern": "Height:\\s*([\\d.]+)\\s*mm",
+          "unit": "mm"
+        },
+        {
+          "label": "Stack",
+          "meaning": "Bobbin & Core Stack Thickness",
+          "step_id": "P1_S7",
+          "dom_element_id": "p1StackHeightOutput",
+          "multiplier": 0.1,
+          "svg_text_pattern": "Stack:\\s*([\\d.]+)\\s*cm",
+          "unit": "cm"
+        }
+      ],
+      "metrics": [
+        {
+          "metric_id": "avail_w",
+          "label": "Available Width",
+          "group": "Horizontal (Window Width)",
+          "step_id": "P5_S13",
+          "dom_element_id": "ca_availW_p1",
+          "unit": "mm",
+          "formula_expression": "EI Lamination Window Width (G)",
+          "upstream_step_ids": [
+            "P1_S4",
+            "P5_S7"
+          ]
+        },
+        {
+          "metric_id": "occ_w",
+          "label": "Occupied Width",
+          "group": "Horizontal (Window Width)",
+          "step_id": "P5_S14",
+          "dom_element_id": "ca_occW_p1",
+          "unit": "mm",
+          "formula_expression": "Primary Radial Build + Secondary Radial Build + Insulation Gap + Mechanical Clearance",
+          "upstream_step_ids": [
+            "P3_S22",
+            "P4_S18",
+            "P5_S9",
+            "P5_S10"
+          ]
+        },
+        {
+          "metric_id": "rem_w",
+          "label": "Remaining Width",
+          "group": "Horizontal (Window Width)",
+          "step_id": "P5_S15",
+          "dom_element_id": "ca_remW_p1",
+          "unit": "mm",
+          "formula_expression": "Available Width - Occupied Width",
+          "warn_below": 0.5,
+          "fail_below": 0,
+          "upstream_step_ids": [
+            "P5_S13",
+            "P5_S14"
+          ]
+        },
+        {
+          "metric_id": "util_w",
+          "label": "Width Utilization",
+          "group": "Horizontal (Window Width)",
+          "step_id": "P5_S16",
+          "dom_element_id": "ca_utilW_p1",
+          "unit": "%",
+          "formula_expression": "(Occupied Width / Available Width) * 100",
+          "warn_above": 85,
+          "fail_above": 100,
+          "upstream_step_ids": [
+            "P5_S14",
+            "P5_S13"
+          ]
+        },
+        {
+          "metric_id": "avail_h",
+          "label": "Available Height",
+          "group": "Vertical (Window Height)",
+          "step_id": "P5_S17",
+          "dom_element_id": "ca_availH_p1",
+          "unit": "mm",
+          "formula_expression": "EI Lamination Window Height (F)",
+          "upstream_step_ids": [
+            "P1_S4",
+            "P1_S5"
+          ]
+        },
+        {
+          "metric_id": "occ_h",
+          "label": "Occupied Height",
+          "group": "Vertical (Window Height)",
+          "step_id": "P5_S18",
+          "dom_element_id": "ca_occH_p1",
+          "unit": "mm",
+          "formula_expression": "Max(Primary Practical TPL * Wire Width, Secondary Practical TPL * Wire Width)",
+          "upstream_step_ids": [
+            "P3_S19",
+            "P3_S8",
+            "P3_S9",
+            "P3_S10",
+            "P4_S15",
+            "P4_S7",
+            "P4_S8",
+            "P4_S9"
+          ]
+        },
+        {
+          "metric_id": "rem_h",
+          "label": "Remaining Height",
+          "group": "Vertical (Window Height)",
+          "step_id": "P5_S19",
+          "dom_element_id": "ca_remH_p1",
+          "unit": "mm",
+          "formula_expression": "Available Height - Occupied Height",
+          "warn_below": 1.0,
+          "fail_below": 0,
+          "upstream_step_ids": [
+            "P5_S17",
+            "P5_S18"
+          ]
+        },
+        {
+          "metric_id": "util_h",
+          "label": "Height Utilization",
+          "group": "Vertical (Window Height)",
+          "step_id": "P5_S20",
+          "dom_element_id": "ca_utilH_p1",
+          "unit": "%",
+          "formula_expression": "(Occupied Height / Available Height) * 100",
+          "warn_above": 90,
+          "fail_above": 100,
+          "upstream_step_ids": [
+            "P5_S18",
+            "P5_S17"
+          ]
+        }
+      ],
+      "overall_status": {
+        "dom_element_id": "ca_statusText_p1",
+        "step_id": "P5_S21",
+        "ok_values": [
+          "Winding Fits Safely"
+        ],
+        "fail_values": [
+          "Interference"
+        ],
+        "fail_action": "Step up to the next larger EI Lamination Type for a bigger window (G x F), increase Bobbin Size (stack thickness) to increase core area and lower turns, raise Current Density slightly for thinner wire, or trim excess insulation gap and mechanical clearance.",
+        "tight_fit_note": "Window utilization is tight (>85% width or >90% height). Consider stepping up to the next EI Lamination Type or increasing Bobbin Size / stack height to add winding margin."
+      }
+    }
+  ],
+  "steps": {
+    "P1_S1": {
+      "step_id": "P1_S1",
+      "phase_id": "P1",
+      "step_name": "Secondary Voltage",
+      "role": "input",
+      "dom_element_id": "vSecInput",
+      "dom_selector": null,
+      "unit": "V",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 5000,
+        "typical_min": 6,
+        "typical_max": 1000
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Entering millivolts or RMS vs peak confusion causes wrong VA rating and secondary turns.",
+        "Leaving Secondary Voltage at 0 or blank prevents VA rating and secondary turns calculations."
+      ]
+    },
+    "P1_S2": {
+      "step_id": "P1_S2",
+      "phase_id": "P1",
+      "step_name": "Secondary Current",
+      "role": "input",
+      "dom_element_id": "iSecInput",
+      "dom_selector": null,
+      "unit": "A",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0.01,
+        "max_allowed": 1000,
+        "typical_min": 0.1,
+        "typical_max": 100
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Underestimating full-load secondary current causes undersized SWG wire and overheating.",
+        "Entering primary current instead of secondary current skews VA rating and conductor sizing."
+      ]
+    },
+    "P1_S3": {
+      "step_id": "P1_S3",
+      "phase_id": "P1",
+      "step_name": "Transformer VA Rating",
+      "role": "calculated",
+      "dom_element_id": "vaRatingOutput",
+      "dom_selector": null,
+      "unit": "VA",
+      "formula_expression": "vSecInput * iSecInput",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 100000,
+        "typical_min": 10,
+        "typical_max": 15000
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S1",
+        "P1_S2"
+      ],
+      "common_pitfalls": [
+        "VA rating exceeds standard EI lamination capacity without upsizing tongue width and stack height."
+      ]
+    },
+    "P1_S4": {
+      "step_id": "P1_S4",
+      "phase_id": "P1",
+      "step_name": "EI Lamination Type",
+      "role": "input",
+      "dom_element_id": "phase1LaminationSelect",
+      "dom_selector": null,
+      "unit": "",
+      "formula_expression": "User Input (selects laminationTable entry)",
+      "bounds": {
+        "min_allowed": null,
+        "max_allowed": null,
+        "typical_min": null,
+        "typical_max": null
+      },
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Selecting an EI lamination with too small a window width/height causes winding interference in Phase 5."
+      ]
+    },
+    "P1_S5": {
+      "step_id": "P1_S5",
+      "phase_id": "P1",
+      "step_name": "Tongue Width",
+      "role": "calculated",
+      "dom_element_id": "p1TongueWidth",
+      "dom_selector": null,
+      "unit": "cm",
+      "formula_expression": "laminationTable[phase1LaminationSelect].tongueWidth",
+      "bounds": {
+        "min_allowed": 0.5,
+        "max_allowed": 25,
+        "typical_min": 1.27,
+        "typical_max": 14
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S4"
+      ],
+      "common_pitfalls": [
+        "Remains empty until an EI Lamination Type is selected in Step 2 & 3."
+      ]
+    },
+    "P1_S6": {
+      "step_id": "P1_S6",
+      "phase_id": "P1",
+      "step_name": "Bobbin Size",
+      "role": "input",
+      "dom_element_id": "phase1BobbinSelect",
+      "dom_selector": null,
+      "unit": "in",
+      "formula_expression": "User Input (selects bobbinTable size in inches)",
+      "bounds": {
+        "min_allowed": 0.25,
+        "max_allowed": 15,
+        "typical_min": 0.5,
+        "typical_max": 6
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Choosing a bobbin stack much deeper than tongue width creates excessive mean length per turn and copper mass."
+      ]
+    },
+    "P1_S7": {
+      "step_id": "P1_S7",
+      "phase_id": "P1",
+      "step_name": "Stack Height",
+      "role": "calculated",
+      "dom_element_id": "p1StackHeightOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "phase1BobbinSelect * 25.4",
+      "bounds": {
+        "min_allowed": 5,
+        "max_allowed": 400,
+        "typical_min": 12.7,
+        "typical_max": 152.4
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S6"
+      ],
+      "common_pitfalls": [
+        "Stack height is displayed in mm (inch * 25.4) and divided by 10 to compute Core Area in cm²."
+      ]
+    },
+    "P1_S8": {
+      "step_id": "P1_S8",
+      "phase_id": "P1",
+      "step_name": "Conductor Material",
+      "role": "input",
+      "dom_element_id": "conductorMaterialSelect",
+      "dom_selector": null,
+      "unit": "",
+      "formula_expression": "User Input ('copper' or 'aluminium')",
+      "bounds": {
+        "min_allowed": null,
+        "max_allowed": null,
+        "typical_min": null,
+        "typical_max": null
+      },
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Switching to Aluminium without lowering current density increases temperature rise if wire gauge is not upsized."
+      ]
+    },
+    "P1_S9": {
+      "step_id": "P1_S9",
+      "phase_id": "P1",
+      "step_name": "Conductor Volumetric Mass Factor (In-Memory)",
+      "role": "calculated",
+      "is_virtual": true,
+      "dom_element_id": null,
+      "dom_selector": null,
+      "unit": "kg/(m·mm²)",
+      "formula_expression": "conductorMaterialSelect === 'aluminium' ? 2.703e-3 : 8.89e-3",
+      "bounds": {
+        "min_allowed": 0.002,
+        "max_allowed": 0.01,
+        "typical_min": 0.0027,
+        "typical_max": 0.0089
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S8"
+      ],
+      "common_pitfalls": [
+        "Derived automatically from Conductor Material selection (Copper 8.89e-3 vs Aluminium 2.703e-3)."
+      ]
+    },
+    "P2_S1": {
+      "step_id": "P2_S1",
+      "phase_id": "P2",
+      "step_name": "Core Area",
+      "role": "calculated",
+      "dom_element_id": "coreAreaOutput",
+      "dom_selector": null,
+      "unit": "cm²",
+      "formula_expression": "p1TongueWidth * (p1StackHeightOutput / 10)",
+      "bounds": {
+        "min_allowed": 0.5,
+        "max_allowed": 1000,
+        "typical_min": 2,
+        "typical_max": 150
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S5",
+        "P1_S7"
+      ],
+      "common_pitfalls": [
+        "Manually overriding Core Area without updating lamination/bobbin selection makes winding fit checks inconsistent with core turns."
+      ]
+    },
+    "P2_S2": {
+      "step_id": "P2_S2",
+      "phase_id": "P2",
+      "step_name": "Operating Frequency",
+      "role": "input",
+      "dom_element_id": "freq",
+      "dom_selector": null,
+      "unit": "Hz",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 10,
+        "max_allowed": 1000,
+        "typical_min": 50,
+        "typical_max": 60
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Setting frequency to 0 causes division by zero in Turns Per Volt (TPV)."
+      ]
+    },
+    "P2_S3": {
+      "step_id": "P2_S3",
+      "phase_id": "P2",
+      "step_name": "Flux Density B",
+      "role": "input",
+      "dom_element_id": "fluxB",
+      "dom_selector": null,
+      "unit": "T",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0.1,
+        "max_allowed": 2.0,
+        "typical_min": 0.8,
+        "typical_max": 1.5
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Flux density above 1.6 T saturates CRGO EI laminations, increasing magnetizing current and core heating.",
+        "Setting Flux Density near 0 or negative causes TPV and winding turns to explode."
+      ]
+    },
+    "P2_S4": {
+      "step_id": "P2_S4",
+      "phase_id": "P2",
+      "step_name": "Turns Per Volt (TPV)",
+      "role": "calculated",
+      "dom_element_id": "tpvOutput",
+      "dom_selector": null,
+      "unit": "Turns/V",
+      "formula_expression": "1 / (4.44e-4 * freq * coreAreaOutput * fluxB)",
+      "bounds": {
+        "min_allowed": 0.05,
+        "max_allowed": 50,
+        "typical_min": 0.3,
+        "typical_max": 15
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P2_S1",
+        "P2_S2",
+        "P2_S3"
+      ],
+      "common_pitfalls": [
+        "Very high TPV caused by tiny Core Area or low Flux Density leads to too many turns and window overflow."
+      ]
+    },
+    "P2_S5": {
+      "step_id": "P2_S5",
+      "phase_id": "P2",
+      "step_name": "Primary Voltage",
+      "role": "input",
+      "dom_element_id": "vPri",
+      "dom_selector": null,
+      "unit": "V",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 11000,
+        "typical_min": 110,
+        "typical_max": 440
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Setting Primary Voltage to 0 prevents Primary Current calculation and yields 0 primary turns."
+      ]
+    },
+    "P2_S6": {
+      "step_id": "P2_S6",
+      "phase_id": "P2",
+      "step_name": "Primary Current",
+      "role": "calculated",
+      "dom_element_id": "iPriOutput",
+      "dom_selector": null,
+      "unit": "A",
+      "formula_expression": "vaRatingOutput / vPri",
+      "bounds": {
+        "min_allowed": 0.005,
+        "max_allowed": 1000,
+        "typical_min": 0.05,
+        "typical_max": 50
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S3",
+        "P2_S5"
+      ],
+      "common_pitfalls": [
+        "Check VA Rating and Primary Voltage whenever Primary Current looks unexpectedly high or low."
+      ]
+    },
+    "P2_S7": {
+      "step_id": "P2_S7",
+      "phase_id": "P2",
+      "step_name": "Primary Winding Turns",
+      "role": "calculated",
+      "dom_element_id": "priTurnsOutput",
+      "dom_selector": null,
+      "unit": "Turns",
+      "formula_expression": "Math.round(tpvOutput * vPri)",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 50000,
+        "typical_min": 50,
+        "typical_max": 5000
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P2_S4",
+        "P2_S5"
+      ],
+      "common_pitfalls": [
+        "Excessive primary turns directly inflate primary layer count, radial build, wire length, and window utilization."
+      ]
+    },
+    "P2_S8": {
+      "step_id": "P2_S8",
+      "phase_id": "P2",
+      "step_name": "Secondary Turns Buffer Factor",
+      "role": "input",
+      "dom_element_id": "bufferFactor",
+      "dom_selector": null,
+      "unit": "",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 1.0,
+        "max_allowed": 1.3,
+        "typical_min": 1.02,
+        "typical_max": 1.08
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Setting Buffer Factor below 1.0 omits IR voltage drop compensation under full secondary load.",
+        "Entering percentage like 103 instead of 1.03 multiplies secondary turns by 100x."
+      ]
+    },
+    "P2_S9": {
+      "step_id": "P2_S9",
+      "phase_id": "P2",
+      "step_name": "Secondary Winding Turns",
+      "role": "calculated",
+      "dom_element_id": "secTurnsOutput",
+      "dom_selector": null,
+      "unit": "Turns",
+      "formula_expression": "Math.round(tpvOutput * vSecInput * bufferFactor)",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 50000,
+        "typical_min": 10,
+        "typical_max": 5000
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P2_S4",
+        "P1_S1",
+        "P2_S8"
+      ],
+      "common_pitfalls": [
+        "Verify Buffer Factor (default 1.03) and TPV if secondary turns are unexpectedly elevated."
+      ]
+    },
+    "P3_S1": {
+      "step_id": "P3_S1",
+      "phase_id": "P3",
+      "step_name": "Current Density",
+      "role": "input",
+      "dom_element_id": "currentDensity",
+      "dom_selector": null,
+      "unit": "A/mm²",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0.5,
+        "max_allowed": 10,
+        "typical_min": 1.8,
+        "typical_max": 3.5
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Current density above 4 A/mm² causes high I²R copper heating in enclosed EI coils.",
+        "Setting current density to 0 causes division by zero in primary and secondary conductor areas."
+      ]
+    },
+    "P3_S2": {
+      "step_id": "P3_S2",
+      "phase_id": "P3",
+      "step_name": "Primary Conductor Area",
+      "role": "calculated",
+      "dom_element_id": "priAreaOutput",
+      "dom_selector": null,
+      "unit": "mm²",
+      "formula_expression": "iPriOutput / currentDensity",
+      "bounds": {
+        "min_allowed": 0.005,
+        "max_allowed": 500,
+        "typical_min": 0.05,
+        "typical_max": 50
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P2_S6",
+        "P3_S1"
+      ],
+      "common_pitfalls": [
+        "Very small current density increases required conductor cross-section and forces thicker wire."
+      ]
+    },
+    "P3_S3": {
+      "step_id": "P3_S3",
+      "phase_id": "P3",
+      "step_name": "Primary Required Bare Diameter",
+      "role": "calculated",
+      "dom_element_id": "priBareDiaOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "Math.sqrt((4 * priAreaOutput) / Math.PI)",
+      "bounds": {
+        "min_allowed": 0.03,
+        "max_allowed": 25,
+        "typical_min": 0.2,
+        "typical_max": 8
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S2"
+      ],
+      "common_pitfalls": [
+        "Use the SWG table selection in Step 13 (or flat strip when SWG <= 13) rather than an unavailable exact diameter."
+      ]
+    },
+    "P3_S4": {
+      "step_id": "P3_S4",
+      "phase_id": "P3",
+      "step_name": "Primary Suggested SWG",
+      "role": "calculated",
+      "dom_element_id": "priSwgSuggest",
+      "dom_selector": null,
+      "unit": "",
+      "formula_expression": "getSWGForCurrent(iPriOutput)",
+      "bounds": {
+        "min_allowed": null,
+        "max_allowed": null,
+        "typical_min": null,
+        "typical_max": null
+      },
+      "upstream_step_ids": [
+        "P2_S6"
+      ],
+      "common_pitfalls": [
+        "SWG suggestion table uses a 2.5 A/mm² baseline rating; inspect Current Density if using non-default current density."
+      ]
+    },
+    "P3_S5": {
+      "step_id": "P3_S5",
+      "phase_id": "P3",
+      "step_name": "Primary Selected SWG",
+      "role": "calculated",
+      "dom_element_id": "priSwgSelect",
+      "dom_selector": null,
+      "unit": "",
+      "formula_expression": "Auto-populated from priSwgSuggest (or manual SWG selection)",
+      "bounds": {
+        "min_allowed": null,
+        "max_allowed": null,
+        "typical_min": null,
+        "typical_max": null
+      },
+      "upstream_step_ids": [
+        "P3_S4"
+      ],
+      "common_pitfalls": [
+        "Selecting SWG <= 13 unlocks the optional Flat (Strip) Wire mode."
+      ]
+    },
+    "P3_S6": {
+      "step_id": "P3_S6",
+      "phase_id": "P3",
+      "step_name": "Primary Selected Bare Diameter",
+      "role": "calculated",
+      "dom_element_id": "priBareDiaActual",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "swgTable[priSwgSelect].bareDia (or manual override)",
+      "bounds": {
+        "min_allowed": 0.03,
+        "max_allowed": 15,
+        "typical_min": 0.2,
+        "typical_max": 6
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S5"
+      ],
+      "common_pitfalls": [
+        "Entering an oversized manual bare diameter increases conductor area and winding weight."
+      ]
+    },
+    "P3_S7": {
+      "step_id": "P3_S7",
+      "phase_id": "P3",
+      "step_name": "Primary Selected Bare Area",
+      "role": "calculated",
+      "dom_element_id": "priAreaActual",
+      "dom_selector": null,
+      "unit": "mm²",
+      "formula_expression": "(Math.PI * priBareDiaActual^2) / 4",
+      "bounds": {
+        "min_allowed": 0.001,
+        "max_allowed": 200,
+        "typical_min": 0.03,
+        "typical_max": 35
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S6"
+      ],
+      "common_pitfalls": [
+        "Check that actual area meets or exceeds required Primary Conductor Area."
+      ]
+    },
+    "P3_S8": {
+      "step_id": "P3_S8",
+      "phase_id": "P3",
+      "step_name": "Primary Insulated Wire Diameter",
+      "role": "calculated",
+      "dom_element_id": "priInsDiaInput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "swgTable[priSwgSelect].insulatedDia (or manual override)",
+      "bounds": {
+        "min_allowed": 0.03,
+        "max_allowed": 18,
+        "typical_min": 0.22,
+        "typical_max": 6.5
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S5"
+      ],
+      "common_pitfalls": [
+        "Insulated diameter must always exceed bare diameter; an inflated value reduces turns per layer and swells radial thickness."
+      ]
+    },
+    "P3_S9": {
+      "step_id": "P3_S9",
+      "phase_id": "P3",
+      "step_name": "Primary Wire Type (Round vs Flat)",
+      "role": "input",
+      "dom_element_id": null,
+      "dom_selector": "input[name=\"priWireType\"]:checked",
+      "unit": "",
+      "formula_expression": "User Input (Visible only when Primary SWG <= 13)",
+      "bounds": {
+        "min_allowed": null,
+        "max_allowed": null,
+        "typical_min": null,
+        "typical_max": null
+      },
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Flat strip option is hidden unless Primary Selected SWG is 13 or thicker."
+      ]
+    },
+    "P3_S10": {
+      "step_id": "P3_S10",
+      "phase_id": "P3",
+      "step_name": "Primary Flat Wire Breadth",
+      "role": "input",
+      "dom_element_id": "priFlatBreadth",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "User Input (Active when Primary Wire Type is Flat)",
+      "bounds": {
+        "min_allowed": 0.5,
+        "max_allowed": 50,
+        "typical_min": 2,
+        "typical_max": 16
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Flat breadth should be greater than or equal to flat height."
+      ]
+    },
+    "P3_S11": {
+      "step_id": "P3_S11",
+      "phase_id": "P3",
+      "step_name": "Primary Flat Wire Height",
+      "role": "input",
+      "dom_element_id": "priFlatHeight",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "User Input (Active when Primary Wire Type is Flat)",
+      "bounds": {
+        "min_allowed": 0.2,
+        "max_allowed": 15,
+        "typical_min": 0.8,
+        "typical_max": 5
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Thick strip height multiplies radial coil build rapidly across layers."
+      ]
+    },
+    "P3_S12": {
+      "step_id": "P3_S12",
+      "phase_id": "P3",
+      "step_name": "Primary Parallel Flat Conductors",
+      "role": "input",
+      "dom_element_id": "priFlatParallel",
+      "dom_selector": null,
+      "unit": "",
+      "formula_expression": "User Input (Active when Primary Wire Type is Flat)",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 12,
+        "typical_min": 1,
+        "typical_max": 4
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Increasing parallel strips stacks effective radial height proportionally."
+      ]
+    },
+    "P3_S13": {
+      "step_id": "P3_S13",
+      "phase_id": "P3",
+      "step_name": "Primary Flat Effective Height (In-Memory)",
+      "role": "calculated",
+      "is_virtual": true,
+      "dom_element_id": null,
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "priFlatHeight * priFlatParallel",
+      "bounds": {
+        "min_allowed": 0.2,
+        "max_allowed": 50,
+        "typical_min": 0.8,
+        "typical_max": 12
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S11",
+        "P3_S12"
+      ],
+      "common_pitfalls": [
+        "Used in flat-wire mode instead of round insulated diameter for Primary Radial Thickness."
+      ]
+    },
+    "P3_S14": {
+      "step_id": "P3_S14",
+      "phase_id": "P3",
+      "step_name": "Primary Flat Effective Area (In-Memory)",
+      "role": "calculated",
+      "is_virtual": true,
+      "dom_element_id": null,
+      "dom_selector": null,
+      "unit": "mm²",
+      "formula_expression": "priFlatBreadth * priEffectiveHeight",
+      "bounds": {
+        "min_allowed": 0.5,
+        "max_allowed": 500,
+        "typical_min": 2,
+        "typical_max": 120
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S10",
+        "P3_S13"
+      ],
+      "common_pitfalls": [
+        "Warning banner appears if flat effective area differs from required Primary Conductor Area by > 0.05 mm²."
+      ]
+    },
+    "P3_S15": {
+      "step_id": "P3_S15",
+      "phase_id": "P3",
+      "step_name": "Primary End Clearance b1",
+      "role": "input",
+      "dom_element_id": "b1Clearance",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0,
+        "max_allowed": 30,
+        "typical_min": 0,
+        "typical_max": 6
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Excessive top margin b1 shrinks available winding limb length, reducing turns per layer and increasing layers."
+      ]
+    },
+    "P3_S16": {
+      "step_id": "P3_S16",
+      "phase_id": "P3",
+      "step_name": "Primary End Clearance b2",
+      "role": "input",
+      "dom_element_id": "b2Clearance",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0,
+        "max_allowed": 30,
+        "typical_min": 0,
+        "typical_max": 6
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Excessive bottom margin b2 reduces turns per layer and swells coil radial thickness."
+      ]
+    },
+    "P3_S17": {
+      "step_id": "P3_S17",
+      "phase_id": "P3",
+      "step_name": "Available Winding Limb Length (In-Memory)",
+      "role": "calculated",
+      "is_virtual": true,
+      "dom_element_id": null,
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "(laminationTable[phase1LaminationSelect].windowHeight * 10) - (2 * laminationTable[phase1LaminationSelect].limbWidth) - b1Clearance - b2Clearance - 1",
+      "bounds": {
+        "min_allowed": 5,
+        "max_allowed": 250,
+        "typical_min": 12,
+        "typical_max": 180
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S4",
+        "P3_S15",
+        "P3_S16"
+      ],
+      "common_pitfalls": [
+        "Computed internally from lamination windowHeight minus bobbin flange deductions and b1/b2 clearances."
+      ]
+    },
+    "P3_S18": {
+      "step_id": "P3_S18",
+      "phase_id": "P3",
+      "step_name": "Primary Theoretical Turns Per Layer",
+      "role": "calculated",
+      "dom_element_id": "priTplOutput",
+      "dom_selector": null,
+      "unit": "Turns/layer",
+      "formula_expression": "priWireType === 'flat' ? (limbLength / priFlatBreadth) : (limbLength / priInsDiaInput)",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 1000,
+        "typical_min": 5,
+        "typical_max": 300
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S17",
+        "P3_S8",
+        "P3_S9",
+        "P3_S10"
+      ],
+      "common_pitfalls": [
+        "Very few turns per layer force many winding layers and risk radial window interference."
+      ]
+    },
+    "P3_S19": {
+      "step_id": "P3_S19",
+      "phase_id": "P3",
+      "step_name": "Primary Practical Turns Per Layer",
+      "role": "calculated",
+      "dom_element_id": "actualPriTplInput",
+      "dom_selector": null,
+      "unit": "Turns/layer",
+      "formula_expression": "Math.max(1, Math.floor(priTplOutput)) (user-overridable)",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 1000,
+        "typical_min": 4,
+        "typical_max": 250
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S18"
+      ],
+      "common_pitfalls": [
+        "Setting practical TPL higher than theoretical TPL causes axial winding height overflow in Phase 5."
+      ]
+    },
+    "P3_S20": {
+      "step_id": "P3_S20",
+      "phase_id": "P3",
+      "step_name": "Primary Number of Layers",
+      "role": "calculated",
+      "dom_element_id": "priLayersOutput",
+      "dom_selector": null,
+      "unit": "Layers",
+      "formula_expression": "Math.ceil(priTurnsOutput / actualPriTplInput)",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 100,
+        "typical_min": 1,
+        "typical_max": 30
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P2_S7",
+        "P3_S19"
+      ],
+      "common_pitfalls": [
+        "Layer count spikes whenever Primary Winding Turns is high or Practical Turns Per Layer is low."
+      ]
+    },
+    "P3_S21": {
+      "step_id": "P3_S21",
+      "phase_id": "P3",
+      "step_name": "Primary Inter-Layer Paper Thickness",
+      "role": "input",
+      "dom_element_id": "paperThick",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0.01,
+        "max_allowed": 2.0,
+        "typical_min": 0.025,
+        "typical_max": 0.25
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Entering paper thickness in microns (e.g. 50) instead of mm (0.05) adds excessive radial build."
+      ]
+    },
+    "P3_S22": {
+      "step_id": "P3_S22",
+      "phase_id": "P3",
+      "step_name": "Primary Radial Thickness",
+      "role": "calculated",
+      "dom_element_id": "priRadialOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "(priWireType === 'flat' ? priEffectiveHeight : priInsDiaInput) * priLayersOutput + (4 * paperThick)",
+      "bounds": {
+        "min_allowed": 0.2,
+        "max_allowed": 100,
+        "typical_min": 1,
+        "typical_max": 35
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S8",
+        "P3_S9",
+        "P3_S13",
+        "P3_S20",
+        "P3_S21"
+      ],
+      "common_pitfalls": [
+        "Excessive primary radial thickness consumes lamination window width and increases outer turn length."
+      ]
+    },
+    "P3_S23": {
+      "step_id": "P3_S23",
+      "phase_id": "P3",
+      "step_name": "Bobbin Wall Thickness",
+      "role": "input",
+      "dom_element_id": "bobbinThick",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0.5,
+        "max_allowed": 10,
+        "typical_min": 1.0,
+        "typical_max": 3.0
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Very thick bobbin walls enlarge inner coil dimensions and increase conductor mean length per turn."
+      ]
+    },
+    "P3_S24": {
+      "step_id": "P3_S24",
+      "phase_id": "P3",
+      "step_name": "Bobbin Core Inner Width",
+      "role": "calculated",
+      "dom_element_id": "coreInnerWidthOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "(p1TongueWidth * 10) + (2 * bobbinThick)",
+      "bounds": {
+        "min_allowed": 6,
+        "max_allowed": 300,
+        "typical_min": 14,
+        "typical_max": 150
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S5",
+        "P3_S23"
+      ],
+      "common_pitfalls": [
+        "Depends directly on lamination Tongue Width converted from cm to mm plus double bobbin wall thickness."
+      ]
+    },
+    "P3_S25": {
+      "step_id": "P3_S25",
+      "phase_id": "P3",
+      "step_name": "Bobbin Core Inner Length",
+      "role": "calculated",
+      "dom_element_id": "coreInnerLengthOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "p1StackHeightOutput + (2 * bobbinThick)",
+      "bounds": {
+        "min_allowed": 6,
+        "max_allowed": 450,
+        "typical_min": 14,
+        "typical_max": 160
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S7",
+        "P3_S23"
+      ],
+      "common_pitfalls": [
+        "Depends directly on bobbin Stack Height (mm) plus double bobbin wall thickness."
+      ]
+    },
+    "P3_S26": {
+      "step_id": "P3_S26",
+      "phase_id": "P3",
+      "step_name": "Primary Coil Outer Width",
+      "role": "calculated",
+      "dom_element_id": "priOuterWidthOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "coreInnerWidthOutput + (2 * priRadialOutput)",
+      "bounds": {
+        "min_allowed": 8,
+        "max_allowed": 400,
+        "typical_min": 18,
+        "typical_max": 200
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S24",
+        "P3_S22"
+      ],
+      "common_pitfalls": [
+        "Primary coil outer dimensions form the inner dimensions of the concentric Secondary coil."
+      ]
+    },
+    "P3_S27": {
+      "step_id": "P3_S27",
+      "phase_id": "P3",
+      "step_name": "Primary Coil Outer Length",
+      "role": "calculated",
+      "dom_element_id": "priOuterLengthOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "coreInnerLengthOutput + (2 * priRadialOutput)",
+      "bounds": {
+        "min_allowed": 8,
+        "max_allowed": 500,
+        "typical_min": 18,
+        "typical_max": 220
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S25",
+        "P3_S22"
+      ],
+      "common_pitfalls": [
+        "Grows on both sides by 2x Primary Radial Thickness."
+      ]
+    },
+    "P3_S28": {
+      "step_id": "P3_S28",
+      "phase_id": "P3",
+      "step_name": "Primary Mean Length Per Turn (LMT)",
+      "role": "calculated",
+      "dom_element_id": "priLmtOutput",
+      "dom_selector": null,
+      "unit": "m",
+      "formula_expression": "(coreInnerWidthOutput + priOuterWidthOutput + coreInnerLengthOutput + priOuterLengthOutput) / 1000",
+      "bounds": {
+        "min_allowed": 0.03,
+        "max_allowed": 2.0,
+        "typical_min": 0.08,
+        "typical_max": 0.8
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S24",
+        "P3_S25",
+        "P3_S26",
+        "P3_S27"
+      ],
+      "common_pitfalls": [
+        "Large stack height or thick primary radial build significantly raises primary LMT and copper weight."
+      ]
+    },
+    "P3_S29": {
+      "step_id": "P3_S29",
+      "phase_id": "P3",
+      "step_name": "Winding Length Tolerance Factor",
+      "role": "input",
+      "dom_element_id": "tolerance",
+      "dom_selector": null,
+      "unit": "",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 1.0,
+        "max_allowed": 1.25,
+        "typical_min": 1.01,
+        "typical_max": 1.05
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Setting tolerance below 1.0 underestimates lead-out and end-turn conductor length."
+      ]
+    },
+    "P3_S30": {
+      "step_id": "P3_S30",
+      "phase_id": "P3",
+      "step_name": "Primary Wire Length",
+      "role": "calculated",
+      "dom_element_id": "priLengthOutput",
+      "dom_selector": null,
+      "unit": "m",
+      "formula_expression": "priLmtOutput * priTurnsOutput * tolerance",
+      "bounds": {
+        "min_allowed": 0.1,
+        "max_allowed": 15000,
+        "typical_min": 5,
+        "typical_max": 2000
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S28",
+        "P2_S7",
+        "P3_S29"
+      ],
+      "common_pitfalls": [
+        "Driven proportionally by Primary Winding Turns and Primary LMT."
+      ]
+    },
+    "P3_S31": {
+      "step_id": "P3_S31",
+      "phase_id": "P3",
+      "step_name": "Primary Conductor Weight",
+      "role": "calculated",
+      "dom_element_id": "priWeightOutput",
+      "dom_selector": null,
+      "unit": "kg",
+      "formula_expression": "priLengthOutput * priAreaActual * conductorDensity",
+      "bounds": {
+        "min_allowed": 0.001,
+        "max_allowed": 200,
+        "typical_min": 0.02,
+        "typical_max": 25
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S30",
+        "P3_S7",
+        "P1_S9"
+      ],
+      "common_pitfalls": [
+        "Copper vs Aluminium selection scales weight by ~3.3x via conductor density.",
+        "In Flat Wire mode, app.js uses priAreaActual unless manually updated to match flat strip area."
+      ]
+    },
+    "P4_S1": {
+      "step_id": "P4_S1",
+      "phase_id": "P4",
+      "step_name": "Secondary Conductor Area",
+      "role": "calculated",
+      "dom_element_id": "secAreaOutput",
+      "dom_selector": null,
+      "unit": "mm²",
+      "formula_expression": "iSecInput / currentDensity",
+      "bounds": {
+        "min_allowed": 0.005,
+        "max_allowed": 500,
+        "typical_min": 0.05,
+        "typical_max": 50
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S2",
+        "P3_S1"
+      ],
+      "common_pitfalls": [
+        "Shares Current Density from Phase 3; high secondary current requires large cross-section or flat strip."
+      ]
+    },
+    "P4_S2": {
+      "step_id": "P4_S2",
+      "phase_id": "P4",
+      "step_name": "Secondary Required Bare Diameter",
+      "role": "calculated",
+      "dom_element_id": "secBareDiaOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "Math.sqrt((4 * secAreaOutput) / Math.PI)",
+      "bounds": {
+        "min_allowed": 0.03,
+        "max_allowed": 25,
+        "typical_min": 0.2,
+        "typical_max": 8
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S1"
+      ],
+      "common_pitfalls": [
+        "Very thick round wire (> 13 SWG) is stiff to wind on small EI bobbins; consider Flat Wire mode."
+      ]
+    },
+    "P4_S3": {
+      "step_id": "P4_S3",
+      "phase_id": "P4",
+      "step_name": "Secondary Suggested SWG",
+      "role": "calculated",
+      "dom_element_id": "secSwgSuggest",
+      "dom_selector": null,
+      "unit": "",
+      "formula_expression": "getSWGForCurrent(iSecInput)",
+      "bounds": {
+        "min_allowed": null,
+        "max_allowed": null,
+        "typical_min": null,
+        "typical_max": null
+      },
+      "upstream_step_ids": [
+        "P1_S2"
+      ],
+      "common_pitfalls": [
+        "Auto-suggested SWG assumes 2.5 A/mm² current rating."
+      ]
+    },
+    "P4_S4": {
+      "step_id": "P4_S4",
+      "phase_id": "P4",
+      "step_name": "Secondary Selected SWG",
+      "role": "calculated",
+      "dom_element_id": "secSwgSelect",
+      "dom_selector": null,
+      "unit": "",
+      "formula_expression": "Auto-populated from secSwgSuggest (or manual SWG selection)",
+      "bounds": {
+        "min_allowed": null,
+        "max_allowed": null,
+        "typical_min": null,
+        "typical_max": null
+      },
+      "upstream_step_ids": [
+        "P4_S3"
+      ],
+      "common_pitfalls": [
+        "Selecting SWG <= 13 enables the Secondary Flat (Strip) Wire controls."
+      ]
+    },
+    "P4_S5": {
+      "step_id": "P4_S5",
+      "phase_id": "P4",
+      "step_name": "Secondary Selected Bare Diameter",
+      "role": "calculated",
+      "dom_element_id": "secBareDiaActual",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "swgTable[secSwgSelect].bareDia",
+      "bounds": {
+        "min_allowed": 0.03,
+        "max_allowed": 15,
+        "typical_min": 0.2,
+        "typical_max": 6
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S4"
+      ],
+      "common_pitfalls": [
+        "Note app.js overwrites secBareDiaActual from secSwgData.bareDia when calculating Secondary Selected Bare Area."
+      ]
+    },
+    "P4_S6": {
+      "step_id": "P4_S6",
+      "phase_id": "P4",
+      "step_name": "Secondary Selected Bare Area",
+      "role": "calculated",
+      "dom_element_id": "secAreaActual",
+      "dom_selector": null,
+      "unit": "mm²",
+      "formula_expression": "(Math.PI * secBareDiaActual^2) / 4",
+      "bounds": {
+        "min_allowed": 0.001,
+        "max_allowed": 200,
+        "typical_min": 0.03,
+        "typical_max": 35
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S5"
+      ],
+      "common_pitfalls": [
+        "Directly controls Secondary Conductor Weight."
+      ]
+    },
+    "P4_S7": {
+      "step_id": "P4_S7",
+      "phase_id": "P4",
+      "step_name": "Secondary Insulated Wire Diameter",
+      "role": "calculated",
+      "dom_element_id": "secInsDiaInput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "swgTable[secSwgSelect].insulatedDia (or manual override)",
+      "bounds": {
+        "min_allowed": 0.03,
+        "max_allowed": 18,
+        "typical_min": 0.22,
+        "typical_max": 6.5
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S4"
+      ],
+      "common_pitfalls": [
+        "Controls Secondary Turns Per Layer and Secondary Radial Thickness in round-wire mode."
+      ]
+    },
+    "P4_S8": {
+      "step_id": "P4_S8",
+      "phase_id": "P4",
+      "step_name": "Secondary Wire Type (Round vs Flat)",
+      "role": "input",
+      "dom_element_id": null,
+      "dom_selector": "input[name=\"secWireType\"]:checked",
+      "unit": "",
+      "formula_expression": "User Input (Visible only when Secondary SWG <= 13)",
+      "bounds": {
+        "min_allowed": null,
+        "max_allowed": null,
+        "typical_min": null,
+        "typical_max": null
+      },
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Flat wire controls stay hidden unless Secondary Selected SWG is 13 or thicker."
+      ]
+    },
+    "P4_S9": {
+      "step_id": "P4_S9",
+      "phase_id": "P4",
+      "step_name": "Secondary Flat Wire Breadth",
+      "role": "input",
+      "dom_element_id": "secFlatBreadth",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "User Input (Active when Secondary Wire Type is Flat)",
+      "bounds": {
+        "min_allowed": 0.5,
+        "max_allowed": 50,
+        "typical_min": 2,
+        "typical_max": 16
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Ensure flat breadth >= flat height and fits enough turns per layer along the window."
+      ]
+    },
+    "P4_S10": {
+      "step_id": "P4_S10",
+      "phase_id": "P4",
+      "step_name": "Secondary Flat Wire Height",
+      "role": "input",
+      "dom_element_id": "secFlatHeight",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "User Input (Active when Secondary Wire Type is Flat)",
+      "bounds": {
+        "min_allowed": 0.2,
+        "max_allowed": 15,
+        "typical_min": 0.8,
+        "typical_max": 5
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Secondary radial thickness scales linearly with flat height * parallel strips * layers."
+      ]
+    },
+    "P4_S11": {
+      "step_id": "P4_S11",
+      "phase_id": "P4",
+      "step_name": "Secondary Parallel Flat Conductors",
+      "role": "input",
+      "dom_element_id": "secFlatParallel",
+      "dom_selector": null,
+      "unit": "",
+      "formula_expression": "User Input (Active when Secondary Wire Type is Flat)",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 12,
+        "typical_min": 1,
+        "typical_max": 4
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Multiple parallel strips multiply radial build per layer."
+      ]
+    },
+    "P4_S12": {
+      "step_id": "P4_S12",
+      "phase_id": "P4",
+      "step_name": "Secondary Flat Effective Height (In-Memory)",
+      "role": "calculated",
+      "is_virtual": true,
+      "dom_element_id": null,
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "secFlatHeight * secFlatParallel",
+      "bounds": {
+        "min_allowed": 0.2,
+        "max_allowed": 50,
+        "typical_min": 0.8,
+        "typical_max": 12
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S10",
+        "P4_S11"
+      ],
+      "common_pitfalls": [
+        "Drives Secondary Radial Thickness in flat-wire mode."
+      ]
+    },
+    "P4_S13": {
+      "step_id": "P4_S13",
+      "phase_id": "P4",
+      "step_name": "Secondary Flat Effective Area (In-Memory)",
+      "role": "calculated",
+      "is_virtual": true,
+      "dom_element_id": null,
+      "dom_selector": null,
+      "unit": "mm²",
+      "formula_expression": "secFlatBreadth * secEffectiveHeight",
+      "bounds": {
+        "min_allowed": 0.5,
+        "max_allowed": 500,
+        "typical_min": 2,
+        "typical_max": 120
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S9",
+        "P4_S12"
+      ],
+      "common_pitfalls": [
+        "Warning shown if entered flat area deviates from required Secondary Conductor Area by > 0.05 mm²."
+      ]
+    },
+    "P4_S14": {
+      "step_id": "P4_S14",
+      "phase_id": "P4",
+      "step_name": "Secondary Theoretical Turns Per Layer",
+      "role": "calculated",
+      "dom_element_id": "secTplOutput",
+      "dom_selector": null,
+      "unit": "Turns/layer",
+      "formula_expression": "secWireType === 'flat' ? (limbLength / secFlatBreadth) : (limbLength / secInsDiaInput)",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 1000,
+        "typical_min": 4,
+        "typical_max": 300
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S17",
+        "P4_S7",
+        "P4_S8",
+        "P4_S9"
+      ],
+      "common_pitfalls": [
+        "Low TPL causes excessive secondary layers and window interference."
+      ]
+    },
+    "P4_S15": {
+      "step_id": "P4_S15",
+      "phase_id": "P4",
+      "step_name": "Secondary Practical Turns Per Layer",
+      "role": "calculated",
+      "dom_element_id": "actualSecTplInput",
+      "dom_selector": null,
+      "unit": "Turns/layer",
+      "formula_expression": "Math.floor(secTplOutput) (user-overridable)",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 1000,
+        "typical_min": 3,
+        "typical_max": 250
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S14"
+      ],
+      "common_pitfalls": [
+        "Overriding practical TPL above theoretical TPL pushes winding height beyond available window height."
+      ]
+    },
+    "P4_S16": {
+      "step_id": "P4_S16",
+      "phase_id": "P4",
+      "step_name": "Secondary Number of Layers",
+      "role": "calculated",
+      "dom_element_id": "secLayersOutput",
+      "dom_selector": null,
+      "unit": "Layers",
+      "formula_expression": "Math.ceil(secTurnsOutput / actualSecTplInput)",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 100,
+        "typical_min": 1,
+        "typical_max": 30
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P2_S9",
+        "P4_S15"
+      ],
+      "common_pitfalls": [
+        "Every additional layer adds full conductor thickness plus inter-layer insulation to radial build."
+      ]
+    },
+    "P4_S17": {
+      "step_id": "P4_S17",
+      "phase_id": "P4",
+      "step_name": "Secondary Inter-Layer Paper Thickness",
+      "role": "input",
+      "dom_element_id": "secPaperThick",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0.01,
+        "max_allowed": 2.0,
+        "typical_min": 0.025,
+        "typical_max": 0.25
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Check units are in mm (default 0.05 mm) rather than microns."
+      ]
+    },
+    "P4_S18": {
+      "step_id": "P4_S18",
+      "phase_id": "P4",
+      "step_name": "Secondary Radial Thickness",
+      "role": "calculated",
+      "dom_element_id": "secRadialOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "(secWireType === 'flat' ? secEffectiveHeight : secInsDiaInput) * secLayersOutput + (4 * secPaperThick)",
+      "bounds": {
+        "min_allowed": 0.2,
+        "max_allowed": 100,
+        "typical_min": 1,
+        "typical_max": 35
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S7",
+        "P4_S8",
+        "P4_S12",
+        "P4_S16",
+        "P4_S17"
+      ],
+      "common_pitfalls": [
+        "Combined Primary + Secondary radial thickness plus clearances must remain below lamination window width."
+      ]
+    },
+    "P4_S19": {
+      "step_id": "P4_S19",
+      "phase_id": "P4",
+      "step_name": "Secondary Coil Inner Width",
+      "role": "calculated",
+      "dom_element_id": "secInnerWidthOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "priOuterWidthOutput",
+      "bounds": {
+        "min_allowed": 8,
+        "max_allowed": 400,
+        "typical_min": 18,
+        "typical_max": 200
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S26"
+      ],
+      "common_pitfalls": [
+        "Concentric secondary inner width equals primary outer width directly."
+      ]
+    },
+    "P4_S20": {
+      "step_id": "P4_S20",
+      "phase_id": "P4",
+      "step_name": "Secondary Coil Inner Length",
+      "role": "calculated",
+      "dom_element_id": "secInnerLengthOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "priOuterLengthOutput",
+      "bounds": {
+        "min_allowed": 8,
+        "max_allowed": 500,
+        "typical_min": 18,
+        "typical_max": 220
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S27"
+      ],
+      "common_pitfalls": [
+        "Equals Primary Coil Outer Length."
+      ]
+    },
+    "P4_S21": {
+      "step_id": "P4_S21",
+      "phase_id": "P4",
+      "step_name": "Secondary Coil Outer Width",
+      "role": "calculated",
+      "dom_element_id": "secOuterWidthOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "secInnerWidthOutput + (2 * secRadialOutput)",
+      "bounds": {
+        "min_allowed": 10,
+        "max_allowed": 500,
+        "typical_min": 22,
+        "typical_max": 250
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S19",
+        "P4_S18"
+      ],
+      "common_pitfalls": [
+        "Directly inflates Secondary Mean Length Per Turn."
+      ]
+    },
+    "P4_S22": {
+      "step_id": "P4_S22",
+      "phase_id": "P4",
+      "step_name": "Secondary Coil Outer Length",
+      "role": "calculated",
+      "dom_element_id": "secOuterLengthOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "secInnerLengthOutput + (2 * secRadialOutput)",
+      "bounds": {
+        "min_allowed": 10,
+        "max_allowed": 600,
+        "typical_min": 22,
+        "typical_max": 280
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S20",
+        "P4_S18"
+      ],
+      "common_pitfalls": [
+        "Expands on both ends by double the Secondary Radial Thickness."
+      ]
+    },
+    "P4_S23": {
+      "step_id": "P4_S23",
+      "phase_id": "P4",
+      "step_name": "Secondary Mean Length Per Turn (LMT)",
+      "role": "calculated",
+      "dom_element_id": "secLmtOutput",
+      "dom_selector": null,
+      "unit": "m",
+      "formula_expression": "(secInnerWidthOutput + secOuterWidthOutput + secInnerLengthOutput + secOuterLengthOutput) / 1000",
+      "bounds": {
+        "min_allowed": 0.04,
+        "max_allowed": 2.5,
+        "typical_min": 0.1,
+        "typical_max": 1.0
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S19",
+        "P4_S20",
+        "P4_S21",
+        "P4_S22"
+      ],
+      "common_pitfalls": [
+        "Outer concentric winding always has a larger LMT than the inner primary winding."
+      ]
+    },
+    "P4_S24": {
+      "step_id": "P4_S24",
+      "phase_id": "P4",
+      "step_name": "Secondary Wire Length",
+      "role": "calculated",
+      "dom_element_id": "secLengthOutput",
+      "dom_selector": null,
+      "unit": "m",
+      "formula_expression": "secLmtOutput * secTurnsOutput * tolerance",
+      "bounds": {
+        "min_allowed": 0.1,
+        "max_allowed": 15000,
+        "typical_min": 2,
+        "typical_max": 2000
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S23",
+        "P2_S9",
+        "P3_S29"
+      ],
+      "common_pitfalls": [
+        "Scales with Secondary Winding Turns, Secondary LMT, and Winding Length Tolerance Factor."
+      ]
+    },
+    "P4_S25": {
+      "step_id": "P4_S25",
+      "phase_id": "P4",
+      "step_name": "Secondary Conductor Weight",
+      "role": "calculated",
+      "dom_element_id": "secWeightOutput",
+      "dom_selector": null,
+      "unit": "kg",
+      "formula_expression": "secLengthOutput * secAreaActual * conductorDensity",
+      "bounds": {
+        "min_allowed": 0.001,
+        "max_allowed": 200,
+        "typical_min": 0.02,
+        "typical_max": 25
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P4_S24",
+        "P4_S6",
+        "P1_S9"
+      ],
+      "common_pitfalls": [
+        "In Flat Wire mode, app.js multiplies by secAreaActual unless manually adjusted for strip area."
+      ]
+    },
+    "P5_S1": {
+      "step_id": "P5_S1",
+      "phase_id": "P5",
+      "step_name": "Structural Perimeter",
+      "role": "calculated",
+      "dom_element_id": "framePerimeterOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "(2 * D) + (2 * L(F)) + (4 * A(G)) where D=limbWidth*10, L(F)=windowHeight*10, A(G)=windowWidth*10",
+      "bounds": {
+        "min_allowed": 40,
+        "max_allowed": 3000,
+        "typical_min": 120,
+        "typical_max": 1200
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S4",
+        "P1_S5"
+      ],
+      "common_pitfalls": [
+        "EI core magnetic/structural perimeter is determined directly by the selected EI lamination geometry."
+      ]
+    },
+    "P5_S2": {
+      "step_id": "P5_S2",
+      "phase_id": "P5",
+      "step_name": "Core Assembly Stacking Factor",
+      "role": "input",
+      "dom_element_id": "coreAssemblyStackingFactor",
+      "dom_selector": null,
+      "unit": "",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0.75,
+        "max_allowed": 1.0,
+        "typical_min": 0.9,
+        "typical_max": 0.98
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Values > 1.0 are unphysical; interleaved EI CRGO laminations typically achieve 0.90–0.98."
+      ]
+    },
+    "P5_S3": {
+      "step_id": "P5_S3",
+      "phase_id": "P5",
+      "step_name": "Assembled Core Cross-Section",
+      "role": "calculated",
+      "dom_element_id": "assembledCoreCrossSectionOutput",
+      "dom_selector": null,
+      "unit": "mm²",
+      "formula_expression": "Math.round((activeTw * 10) * p1StackHeightOutput * coreAssemblyStackingFactor)",
+      "bounds": {
+        "min_allowed": 50,
+        "max_allowed": 100000,
+        "typical_min": 200,
+        "typical_max": 15000
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S4",
+        "P1_S5",
+        "P1_S7",
+        "P5_S2"
+      ],
+      "common_pitfalls": [
+        "Reported in mm² (1 cm² = 100 mm²), scaled by Core Assembly Stacking Factor."
+      ]
+    },
+    "P5_S4": {
+      "step_id": "P5_S4",
+      "phase_id": "P5",
+      "step_name": "Steel Density",
+      "role": "input",
+      "dom_element_id": "steelDensity",
+      "dom_selector": null,
+      "unit": "g/cm³",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 6.5,
+        "max_allowed": 8.5,
+        "typical_min": 7.5,
+        "typical_max": 7.75
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Entering density in kg/m³ (7650) instead of g/cm³ (7.65) inflates Total Iron Core Weight by 1000x."
+      ]
+    },
+    "P5_S5": {
+      "step_id": "P5_S5",
+      "phase_id": "P5",
+      "step_name": "Total Iron Core Weight",
+      "role": "calculated",
+      "dom_element_id": "ironWeightOutput",
+      "dom_selector": null,
+      "unit": "kg",
+      "formula_expression": "framePerimeterOutput * assembledCoreCrossSectionOutput * steelDensity * 1e-6",
+      "bounds": {
+        "min_allowed": 0.05,
+        "max_allowed": 500,
+        "typical_min": 0.2,
+        "typical_max": 60
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P5_S1",
+        "P5_S3",
+        "P5_S4"
+      ],
+      "common_pitfalls": [
+        "Iron weight spikes if Steel Density is entered in kg/m³ instead of g/cm³ or if lamination/stack is oversized."
+      ]
+    },
+    "P5_S6": {
+      "step_id": "P5_S6",
+      "phase_id": "P5",
+      "step_name": "Iron Weight Per Inch",
+      "role": "calculated",
+      "dom_element_id": "ironWeightPerInchOutput",
+      "dom_selector": null,
+      "unit": "kg/inch",
+      "formula_expression": "selectedLamination ? (selectedLamination.weightPerInch / 1000) : (ironWeightOutput / (p1StackHeightOutput / 25.4))",
+      "bounds": {
+        "min_allowed": 0.05,
+        "max_allowed": 100,
+        "typical_min": 0.2,
+        "typical_max": 20
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S4",
+        "P1_S7",
+        "P5_S5"
+      ],
+      "common_pitfalls": [
+        "Workshop table lookup overrides volumetric division when a standard EI lamination is selected."
+      ]
+    },
+    "P5_S7": {
+      "step_id": "P5_S7",
+      "phase_id": "P5",
+      "step_name": "Custom Window Width",
+      "role": "input",
+      "dom_element_id": "windowWidth",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "User Input (fallback used only if no EI Lamination is selected)",
+      "bounds": {
+        "min_allowed": 5,
+        "max_allowed": 250,
+        "typical_min": 8,
+        "typical_max": 80
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Ignored when a standard EI Lamination Type is selected in Phase 1 (lamination table windowWidth * 10 takes precedence)."
+      ]
+    },
+    "P5_S8": {
+      "step_id": "P5_S8",
+      "phase_id": "P5",
+      "step_name": "Yoke Width",
+      "role": "calculated",
+      "dom_element_id": "yokeWidth",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "selectedLamination ? (selectedLamination.iWidth * 10) : ((activeTw * 10) / 2)",
+      "bounds": {
+        "min_allowed": 3,
+        "max_allowed": 150,
+        "typical_min": 6,
+        "typical_max": 75
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S4",
+        "P1_S5"
+      ],
+      "common_pitfalls": [
+        "Auto-filled from lamination I-bar width; affects overall frame height."
+      ]
+    },
+    "P5_S9": {
+      "step_id": "P5_S9",
+      "phase_id": "P5",
+      "step_name": "Inter-Winding Insulation Gap",
+      "role": "input",
+      "dom_element_id": "insulationGap",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0.5,
+        "max_allowed": 25,
+        "typical_min": 1.5,
+        "typical_max": 6
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Too small a gap risks primary-to-secondary dielectric breakdown; too large a gap causes window interference."
+      ]
+    },
+    "P5_S10": {
+      "step_id": "P5_S10",
+      "phase_id": "P5",
+      "step_name": "Mechanical Clearance",
+      "role": "input",
+      "dom_element_id": "mechanicalClearance",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0.5,
+        "max_allowed": 25,
+        "typical_min": 1.0,
+        "typical_max": 5
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Zero clearance prevents the wound bobbin from sliding cleanly over the lamination stack."
+      ]
+    },
+    "P5_S11": {
+      "step_id": "P5_S11",
+      "phase_id": "P5",
+      "step_name": "Overall Frame Width",
+      "role": "calculated",
+      "dom_element_id": "frameWidthOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "(2 * activeTw * 10) + availableWindowWidth",
+      "bounds": {
+        "min_allowed": 20,
+        "max_allowed": 1000,
+        "typical_min": 40,
+        "typical_max": 350
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S4",
+        "P1_S5",
+        "P5_S7"
+      ],
+      "common_pitfalls": [
+        "Sum of outer EI core legs/tongue and window width."
+      ]
+    },
+    "P5_S12": {
+      "step_id": "P5_S12",
+      "phase_id": "P5",
+      "step_name": "Overall Frame Height",
+      "role": "calculated",
+      "dom_element_id": "frameHeightOutput",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "(2 * yokeWidth) + (2 * centerLimb)",
+      "bounds": {
+        "min_allowed": 20,
+        "max_allowed": 1000,
+        "typical_min": 40,
+        "typical_max": 400
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P5_S8",
+        "P1_S4"
+      ],
+      "common_pitfalls": [
+        "Increases directly with lamination window height and yoke width."
+      ]
+    },
+    "P5_S13": {
+      "step_id": "P5_S13",
+      "phase_id": "P5",
+      "step_name": "Available Window Width",
+      "role": "calculated",
+      "dom_element_id": "ca_availW_p1",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "selectedLamination ? (selectedLamination.windowWidth * 10) : windowWidth",
+      "bounds": {
+        "min_allowed": 5,
+        "max_allowed": 250,
+        "typical_min": 6.35,
+        "typical_max": 76.2
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S4",
+        "P5_S7"
+      ],
+      "common_pitfalls": [
+        "Determined strictly by the EI lamination window width; select a larger lamination if windings interfere radially."
+      ]
+    },
+    "P5_S14": {
+      "step_id": "P5_S14",
+      "phase_id": "P5",
+      "step_name": "Occupied Radial Window Width",
+      "role": "calculated",
+      "dom_element_id": "ca_occW_p1",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "priRadialOutput + secRadialOutput + insulationGap + mechanicalClearance",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 250,
+        "typical_min": 4,
+        "typical_max": 60
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S22",
+        "P4_S18",
+        "P5_S9",
+        "P5_S10"
+      ],
+      "common_pitfalls": [
+        "When Occupied Width exceeds Available Width, windings physically collide with the EI outer legs."
+      ]
+    },
+    "P5_S15": {
+      "step_id": "P5_S15",
+      "phase_id": "P5",
+      "step_name": "Remaining Radial Window Width",
+      "role": "calculated",
+      "dom_element_id": "ca_remW_p1",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "ca_availW_p1 - ca_occW_p1",
+      "bounds": {
+        "min_allowed": 0,
+        "max_allowed": 200,
+        "typical_min": 0.5,
+        "typical_max": 40
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P5_S13",
+        "P5_S14"
+      ],
+      "common_pitfalls": [
+        "Negative Remaining Width indicates Winding Interference—upsize lamination/bobbin or reduce turns/insulation build."
+      ]
+    },
+    "P5_S16": {
+      "step_id": "P5_S16",
+      "phase_id": "P5",
+      "step_name": "Window Width Utilization",
+      "role": "calculated",
+      "dom_element_id": "ca_utilW_p1",
+      "dom_selector": null,
+      "unit": "%",
+      "formula_expression": "(ca_occW_p1 / ca_availW_p1) * 100",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 100,
+        "typical_min": 15,
+        "typical_max": 85
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P5_S14",
+        "P5_S13"
+      ],
+      "common_pitfalls": [
+        "Utilization above 100% means windings will not fit inside the lamination window radially."
+      ]
+    },
+    "P5_S17": {
+      "step_id": "P5_S17",
+      "phase_id": "P5",
+      "step_name": "Available Window Height",
+      "role": "calculated",
+      "dom_element_id": "ca_availH_p1",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "selectedLamination ? (selectedLamination.windowHeight * 10) : (activeTwMm * 1.5)",
+      "bounds": {
+        "min_allowed": 10,
+        "max_allowed": 300,
+        "typical_min": 19.1,
+        "typical_max": 210
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P1_S4",
+        "P1_S5"
+      ],
+      "common_pitfalls": [
+        "Determined by EI lamination window height."
+      ]
+    },
+    "P5_S18": {
+      "step_id": "P5_S18",
+      "phase_id": "P5",
+      "step_name": "Occupied Axial Winding Height",
+      "role": "calculated",
+      "dom_element_id": "ca_occH_p1",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "Math.max(actualPriTplInput * priTplWidth, actualSecTplInput * secTplWidth)",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 300,
+        "typical_min": 10,
+        "typical_max": 180
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S19",
+        "P3_S8",
+        "P3_S9",
+        "P3_S10",
+        "P4_S15",
+        "P4_S7",
+        "P4_S8",
+        "P4_S9"
+      ],
+      "common_pitfalls": [
+        "Overriding practical turns per layer too high makes Occupied Height exceed Available Window Height."
+      ]
+    },
+    "P5_S19": {
+      "step_id": "P5_S19",
+      "phase_id": "P5",
+      "step_name": "Remaining Axial Window Height",
+      "role": "calculated",
+      "dom_element_id": "ca_remH_p1",
+      "dom_selector": null,
+      "unit": "mm",
+      "formula_expression": "ca_availH_p1 - ca_occH_p1",
+      "bounds": {
+        "min_allowed": 0,
+        "max_allowed": 250,
+        "typical_min": 1,
+        "typical_max": 50
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P5_S17",
+        "P5_S18"
+      ],
+      "common_pitfalls": [
+        "Negative Remaining Height means axial coil height exceeds the lamination window; lower Practical Turns Per Layer."
+      ]
+    },
+    "P5_S20": {
+      "step_id": "P5_S20",
+      "phase_id": "P5",
+      "step_name": "Window Height Utilization",
+      "role": "calculated",
+      "dom_element_id": "ca_utilH_p1",
+      "dom_selector": null,
+      "unit": "%",
+      "formula_expression": "(ca_occH_p1 / ca_availH_p1) * 100",
+      "bounds": {
+        "min_allowed": 1,
+        "max_allowed": 100,
+        "typical_min": 20,
+        "typical_max": 95
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P5_S18",
+        "P5_S17"
+      ],
+      "common_pitfalls": [
+        "Above 100% indicates coil axial height exceeds window length."
+      ]
+    },
+    "P5_S21": {
+      "step_id": "P5_S21",
+      "phase_id": "P5",
+      "step_name": "Winding Fit Status",
+      "role": "calculated",
+      "dom_element_id": "ca_statusText_p1",
+      "dom_selector": null,
+      "unit": "",
+      "formula_expression": "(ca_remW_p1 < 0 || ca_remH_p1 < 0) ? 'Interference' : 'Winding Fits Safely'",
+      "bounds": {
+        "min_allowed": null,
+        "max_allowed": null,
+        "typical_min": null,
+        "typical_max": null
+      },
+      "upstream_step_ids": [
+        "P5_S15",
+        "P5_S19"
+      ],
+      "common_pitfalls": [
+        "Shows 'Interference' whenever radial width or axial height remaining clearance drops below 0 mm."
+      ]
+    },
+    "P6_S1": {
+      "step_id": "P6_S1",
+      "phase_id": "P6",
+      "step_name": "Conductor Unit Price",
+      "role": "input",
+      "dom_element_id": "modalConductorPrice",
+      "dom_selector": null,
+      "unit": "INR/kg",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0,
+        "max_allowed": 20000,
+        "typical_min": 200,
+        "typical_max": 2500
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Only active when Summary Modal is opened; leaving blank or zero omits conductor cost from Grand Total."
+      ]
+    },
+    "P6_S2": {
+      "step_id": "P6_S2",
+      "phase_id": "P6",
+      "step_name": "Iron Core Unit Price",
+      "role": "input",
+      "dom_element_id": "modalIronPrice",
+      "dom_selector": null,
+      "unit": "INR/kg",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0,
+        "max_allowed": 5000,
+        "typical_min": 100,
+        "typical_max": 600
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "CRGO lamination pricing per kg typically ranges from INR 150 to INR 450/kg."
+      ]
+    },
+    "P6_S3": {
+      "step_id": "P6_S3",
+      "phase_id": "P6",
+      "step_name": "Bobbin Unit Price",
+      "role": "input",
+      "dom_element_id": "modalBobbinPrice",
+      "dom_selector": null,
+      "unit": "INR/pc",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0,
+        "max_allowed": 5000,
+        "typical_min": 5,
+        "typical_max": 500
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Disabled by app.js when bobbinWeightOutput is 0 or unsupported."
+      ]
+    },
+    "P6_S4": {
+      "step_id": "P6_S4",
+      "phase_id": "P6",
+      "step_name": "Lamination Additional Unit Price",
+      "role": "input",
+      "dom_element_id": "modalLamPrice",
+      "dom_selector": null,
+      "unit": "INR/kg",
+      "formula_expression": "User Input",
+      "bounds": {
+        "min_allowed": 0,
+        "max_allowed": 5000,
+        "typical_min": 50,
+        "typical_max": 500
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [],
+      "common_pitfalls": [
+        "Disabled by app.js when laminationWeightOutput is 0 or unsupported."
+      ]
+    },
+    "P6_S5": {
+      "step_id": "P6_S5",
+      "phase_id": "P6",
+      "step_name": "Grand Total Material Cost",
+      "role": "calculated",
+      "dom_element_id": null,
+      "dom_selector": "#costBreakdownFoot tr:last-child td:last-child",
+      "unit": "INR",
+      "formula_expression": "((priWeightOutput + secWeightOutput) * modalConductorPrice) + (ironWeightOutput * modalIronPrice)",
+      "bounds": {
+        "min_allowed": 0,
+        "max_allowed": 5000000,
+        "typical_min": 100,
+        "typical_max": 150000
+      },
+      "bounds_estimated": true,
+      "upstream_step_ids": [
+        "P3_S31",
+        "P4_S25",
+        "P5_S5",
+        "P6_S1",
+        "P6_S2",
+        "P6_S3",
+        "P6_S4"
+      ],
+      "common_pitfalls": [
+        "Requires Summary Modal inputs and non-zero winding/core weights."
+      ]
+    }
+  }
+}

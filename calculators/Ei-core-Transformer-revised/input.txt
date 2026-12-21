@@ -1,0 +1,5 @@
+Secondary Voltage (V_sec): 20
+Secondary Current (I_sec): 10
+Select Lamination Type: 16
+Select Bobbin Size: 2"
+Primary Voltage: 230

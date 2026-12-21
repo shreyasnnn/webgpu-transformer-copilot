@@ -8,7 +8,7 @@
  */
 
 import { collectPageState } from "./stateCollector.js";
-import { evaluateSnapshot, buildCompactIndex, traceUpstream } from "./dagEngine.js";
+import { evaluateSnapshot, buildCompactIndex, traceUpstream, traceDiagram } from "./dagEngine.js";
 import { generateJSON, generateCompletion } from "./llmBridge.js";
 
 const VALID_INTENTS = new Set(["troubleshoot", "optimize", "explain"]);
@@ -48,7 +48,10 @@ const EXTRA_DOMAIN_KEYWORDS = new Set([
     "bobbin", "flux", "turns", "voltage", "current", "diameter", "window",
     "perimeter", "thickness", "loss", "losses", "core", "area", "clearance",
     "gap", "clamp", "clamps", "stack", "tongue", "frequency", "density",
-    "layers", "layer", "wire", "strip", "swg", "lmt", "kva", "volts"
+    "layers", "layer", "wire", "strip", "swg", "lmt", "kva", "volts",
+    "diagram", "diagrams", "chart", "charts", "drawing", "drawings",
+    "profile", "figure", "visual", "legend", "orange", "green",
+    "showing", "appear", "appearing", "hidden", "fit", "fits", "utilization"
 ]);
 
 // Fixed material/supply constants that should not be flagged as optimization knobs when NORMAL
@@ -861,6 +864,400 @@ function validateTriageDecision(rawDecision, rules, compactIndex) {
     };
 }
 
+const DIAGRAM_EXPLICIT_INTENT_REGEX = /\b(diagrams?|charts?|drawings?|profiles?|figures?|visuals?|legends?|orange|green|not showing|isn'?t showing|won'?t show|not visible|appear|appearing|hidden|svg|canvas|annotations?|overall status)\b/i;
+const DIAGRAM_FIT_INTENT_REGEX = /\b(clearance|fits?|utilization|tight space|overflow|interference|remaining width|remaining height|available width|occupied width|won'?t fit|will not fit)\b/i;
+const DIAGRAM_VISIBILITY_MODE_REGEX = /\b(not showing|isn'?t showing|isnt showing|won'?t show|wont show|not visible|hidden|appear|appearing|when will|inputs? needed|required inputs?|prerequisites?|empty|waiting)\b/i;
+const DIAGRAM_FIT_MODE_REGEX = /\b(fit|fits|clearance|utilization|tight|overflow|interference|small space|exceed|exceeds|remaining|cramped|won'?t fit|will not fit)\b/i;
+const DIAGRAM_LEGEND_MODE_REGEX = /\b(legend|orange|green|grey|gray|colou?r|mean|meaning|stand for|values? used|formulas?|annotations?|labels?|symbols?|what is|what are|what does|explain)\b/i;
+const ANNOTATION_CONTEXT_REGEX = /\b(what is|what does|what are|explain|meaning|mean|value|label|symbol|dimension|diagram|drawing|profile|figure|chart|letter)\b/i;
+
+/**
+ * Classifies a diagram query into `"VISIBILITY"`, `"LEGEND"`, or `"FIT"`.
+ * @param {string} userQuestion
+ * @param {object|null} diagramState
+ * @returns {"VISIBILITY" | "LEGEND" | "FIT"}
+ */
+export function classifyDiagramQuestionMode(userQuestion, diagramState) {
+    const q = String(userQuestion || "");
+
+    if (DIAGRAM_VISIBILITY_MODE_REGEX.test(q)) {
+        return "VISIBILITY";
+    }
+
+    const hasFitSignal = DIAGRAM_FIT_MODE_REGEX.test(q);
+    const hasLegendSignal = DIAGRAM_LEGEND_MODE_REGEX.test(q);
+
+    if (/\bformulas?\b/i.test(q)) {
+        return "LEGEND";
+    }
+    if (hasFitSignal && !/\b(legend|orange|green|grey|gray|colou?r|stand for|mean|meaning)\b/i.test(q)) {
+        return "FIT";
+    }
+    if (hasLegendSignal) {
+        return "LEGEND";
+    }
+    if (hasFitSignal) {
+        return "FIT";
+    }
+
+    if (diagramState && !diagramState.is_visible) {
+        return "VISIBILITY";
+    }
+    if (diagramState && (diagramState.diagram_status === "VISIBLE_OVERFLOW" || diagramState.diagram_status === "VISIBLE_TIGHT")) {
+        return "FIT";
+    }
+    return "LEGEND";
+}
+
+const DIAGRAM_GENERIC_NOUNS = new Set([
+    "diagram", "diagrams", "chart", "charts", "drawing", "drawings",
+    "figure", "figures", "graph", "graphs", "plot", "plots", "visual", "visuals"
+]);
+
+/**
+ * Deterministically detects diagram-related questions (visibility/prerequisites, legend/annotations,
+ * or fit/clearance/utilization) across 1 or more diagrams in `rules.diagrams`.
+ *
+ * @param {string} userQuestion
+ * @param {object} rules
+ * @param {Array<object>} [diagramStates=[]]
+ * @returns {{
+ *   mode: "DIRECT" | "DISAMBIGUATE" | "NONE",
+ *   diagramId?: string,
+ *   questionMode?: "VISIBILITY" | "LEGEND" | "FIT",
+ *   options?: Array<{ step_id: string, phase_id: string|null, label: string }>
+ * }}
+ */
+export function matchDiagramsByQuery(userQuestion, rules, diagramStates = []) {
+    const diagrams = Array.isArray(rules?.diagrams) ? rules.diagrams : [];
+    if (diagrams.length === 0) {
+        return { mode: "NONE" };
+    }
+
+    const q = String(userQuestion || "").trim();
+    if (!q) return { mode: "NONE" };
+
+    const normalizedQuery = normalizeMatchText(q);
+    const paddedQuery = ` ${normalizedQuery} `;
+    const stateById = new Map((diagramStates || []).map((d) => [d.diagram_id, d]));
+
+    const hasExplicitDiagramSignal = DIAGRAM_EXPLICIT_INTENT_REGEX.test(q) || DIAGRAM_FIT_INTENT_REGEX.test(q);
+    const hasAnnotationContext = ANNOTATION_CONTEXT_REGEX.test(q);
+
+    const scored = [];
+    let anyLabelOrKeywordHit = false;
+
+    for (const diagram of diagrams) {
+        let score = 0;
+        const normTitle = normalizeMatchText(diagram.title || "");
+        if (normTitle && paddedQuery.includes(` ${normTitle} `)) {
+            score += 100;
+            anyLabelOrKeywordHit = true;
+        } else if (normTitle) {
+            for (const w of normTitle.split(/\s+/).filter((t) => t.length >= 3 && !MATCH_FILLER_WORDS.has(t) && !DIAGRAM_GENERIC_NOUNS.has(t))) {
+                if (paddedQuery.includes(` ${w} `)) {
+                    score += 20;
+                    anyLabelOrKeywordHit = true;
+                }
+            }
+        }
+
+        for (const kw of diagram.keywords || []) {
+            const normKw = normalizeMatchText(kw);
+            if (normKw && paddedQuery.includes(` ${normKw} `)) {
+                score += 15;
+                anyLabelOrKeywordHit = true;
+            }
+        }
+
+        for (const leg of diagram.legend || []) {
+            const normLeg = normalizeMatchText(leg.label || "");
+            if (normLeg && paddedQuery.includes(` ${normLeg} `)) {
+                score += 15;
+                anyLabelOrKeywordHit = true;
+            }
+        }
+
+        for (const ann of diagram.annotations || []) {
+            const rawLabel = String(ann.label || "").trim();
+            if (!rawLabel) continue;
+            if (rawLabel.length === 1) {
+                const singleLetterRegex = new RegExp(`\\b${rawLabel}\\b`, "i");
+                if (hasAnnotationContext && singleLetterRegex.test(q)) {
+                    score += 15;
+                    anyLabelOrKeywordHit = true;
+                }
+            } else {
+                const normLabel = normalizeMatchText(rawLabel);
+                if (normLabel && paddedQuery.includes(` ${normLabel} `)) {
+                    score += 15;
+                    anyLabelOrKeywordHit = true;
+                }
+            }
+        }
+
+        for (const m of diagram.metrics || []) {
+            const normMetric = normalizeMatchText(m.label || "");
+            if (normMetric && paddedQuery.includes(` ${normMetric} `)) {
+                score += 12;
+                anyLabelOrKeywordHit = true;
+            }
+        }
+
+        scored.push({ diagram, score });
+    }
+
+    if (!hasExplicitDiagramSignal && !anyLabelOrKeywordHit) {
+        return { mode: "NONE" };
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+
+    if (diagrams.length === 1) {
+        const only = diagrams[0];
+        const st = stateById.get(only.diagram_id) || null;
+        return {
+            mode: "DIRECT",
+            diagramId: only.diagram_id,
+            questionMode: classifyDiagramQuestionMode(q, st)
+        };
+    }
+
+    const top = scored[0];
+    const second = scored[1];
+    if (top.score >= 15 && (!second || top.score - second.score >= 10)) {
+        const st = stateById.get(top.diagram.diagram_id) || null;
+        return {
+            mode: "DIRECT",
+            diagramId: top.diagram.diagram_id,
+            questionMode: classifyDiagramQuestionMode(q, st)
+        };
+    }
+
+    return {
+        mode: "DISAMBIGUATE",
+        options: diagrams.map((d) => {
+            const st = stateById.get(d.diagram_id);
+            const visText = st?.is_visible ? "Visible" : "Hidden";
+            return {
+                step_id: `DIAGRAM:${d.diagram_id}`,
+                phase_id: d.phase_id ?? null,
+                label: `Diagram: ${d.title || d.diagram_id} (${visText})`
+            };
+        })
+    };
+}
+
+/**
+ * Builds a deterministic, zero-GPU plain-English visibility response (Mode A).
+ * Never leaks internal step IDs (`P1_S4`) or DOM/JS variable names.
+ */
+function buildDeterministicVisibilityAnswer({ diagramSpec, diagramState }) {
+    const title = diagramSpec.title || diagramSpec.diagram_id;
+    const isVisible = Boolean(diagramState?.is_visible);
+    const vis = diagramSpec.visibility || {};
+    const missingList = diagramState?.missing_required_steps || [];
+
+    const stateText = isVisible
+        ? `**Visible** — **${title}** is currently rendered.`
+        : `**Hidden** — **${title}** is not shown yet (${diagramState?.diagram_status === "HIDDEN_MISSING_INPUTS" ? "missing required inputs" : "waiting for calculation data"}).`;
+
+    const appearsRule = vis.appears_when || "Appears automatically once all required transformer inputs are valid and positive.";
+
+    let prereqBlock;
+    if (isVisible) {
+        prereqBlock = "All required inputs are populated and valid.";
+    } else if (missingList.length > 0) {
+        const bullets = missingList
+            .map((m) => `- **${m.step_name}** (${m.reason})`)
+            .join("\n");
+        prereqBlock = `Please fill these required inputs:\n${bullets}`;
+    } else {
+        prereqBlock = vis.hidden_until || "Remains hidden until upstream core and winding calculations complete.";
+    }
+
+    return [
+        `1. **Current State:** ${stateText}`,
+        `2. **Visibility Rule:** ${appearsRule}`,
+        `3. **Required Inputs:** ${prereqBlock}`
+    ].join("\n\n");
+}
+
+const MODE_C_MODE_TOGGLE_REGEX = /\b(wire type|mode|toggle)\b|select.*type/i;
+const FLAG_PITFALL_STATUSES = new Set(["HIGH", "LOW", "NAN_ERROR"]);
+
+/**
+ * Computes an accurate overall diagram fit status where any single-axis OVERFLOW
+ * takes precedence over TIGHT or OK on the other axis.
+ */
+function computeAccurateOverallStatus(diagramState) {
+    if (!diagramState?.is_visible) {
+        return "HIDDEN (Waiting for Required Inputs)";
+    }
+    const metrics = Array.isArray(diagramState.metrics) ? diagramState.metrics : [];
+    const hasOverflow = diagramState.diagram_status === "VISIBLE_OVERFLOW" || metrics.some((m) => m.status === "OVERFLOW");
+    if (hasOverflow) {
+        return "OVERFLOW (Does Not Fit)";
+    }
+    const hasTight = diagramState.diagram_status === "VISIBLE_TIGHT" || metrics.some((m) => m.status === "TIGHT");
+    if (hasTight) {
+        return "TIGHT (Marginal Fit)";
+    }
+    return "OK (Fits Safely)";
+}
+
+/**
+ * Formats Turn-2 prompts cleanly for diagram questions in LEGEND or FIT mode.
+ */
+function buildDiagramTurn2Messages({ userQuestion, rules, diagramSpec, diagramState, diagramTrace, diagramMode }) {
+    const title = diagramSpec.title || diagramSpec.diagram_id;
+    const isVisible = Boolean(diagramState?.is_visible);
+    const missingList = diagramState?.missing_required_steps || [];
+
+    if (diagramMode === "LEGEND") {
+        const systemPrompt =
+            "You are a senior transformer design engineer. Explain the diagram strictly using ONLY the live data provided below—never invent values. " +
+            "You MUST list EVERY annotation symbol from DIMENSION LABELS & ANNOTATIONS on its own separate bullet BEFORE listing the Color Legend and Clearance Metrics. " +
+            "NEVER merge or combine two letters into one sentence or bullet.\n" +
+            "Use this exact structure:\n" +
+            "**Diagram Symbols & Dimensions:**\n" +
+            "- **<Symbol> (<Meaning>):** <Live Value>\n" +
+            "(one bullet per annotation)\n\n" +
+            "**Color Legend:**\n" +
+            "- **<Label> (<Color>):** <Meaning>\n\n" +
+            "**Clearance Summary:**\n" +
+            "Briefly state the live Horizontal and Vertical metrics and Overall Status.";
+
+        const annLines = (diagramState?.annotations || []).map((a) => {
+            const valStr = a.isMissing || a.value === null || a.value === undefined
+                ? "Not yet calculated"
+                : `${a.value}${a.unit ? ` ${a.unit}` : ""}`;
+            return `- Symbol: ${a.label} | Meaning: ${a.meaning} | Live Value: ${valStr}`;
+        });
+        const legendLines = (diagramState?.legend || []).map(
+            (l) => `- Color: ${l.color || "Color"} | Label: ${l.label} | Meaning: ${l.meaning}`
+        );
+        const metricLines = (diagramState?.metrics || []).map((m) => {
+            const valStr = m.value === null || m.value === undefined || m.status === "MISSING"
+                ? "Not yet calculated"
+                : `${m.value}${m.unit ? ` ${m.unit}` : ""} (${m.status})`;
+            return `- ${m.group ? `[${m.group}] ` : ""}${m.label}: ${valStr}${m.formula_expression ? ` | Formula: ${m.formula_expression}` : ""}`;
+        });
+
+        const sections = [
+            `Engineer Question: ${userQuestion.trim()}`,
+            `DIAGRAM: ${title} (${isVisible ? "Visible" : "Hidden"})`
+        ];
+        if (annLines.length > 0) sections.push(`DIMENSION LABELS & ANNOTATIONS:\n${annLines.join("\n")}`);
+        if (legendLines.length > 0) sections.push(`COLOR LEGEND:\n${legendLines.join("\n")}`);
+        if (metricLines.length > 0) sections.push(`CLEARANCE METRICS:\n${metricLines.join("\n")}`);
+        if (isVisible) {
+            sections.push(`OVERALL STATUS: ${computeAccurateOverallStatus(diagramState)}`);
+        }
+
+        return [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: sections.join("\n\n") }
+        ];
+    }
+
+    // FIT / Clearance / Tight Space / Overflow Mode
+    const systemPrompt =
+        "You are a senior transformer design engineer analyzing coil-to-window fit and clearance. " +
+        "Strictly use ONLY the live metrics, Overall Status, and Physical Sizing Levers below—never invent values or mention UI toggles.\n" +
+        "Reply in 3 concise bullets (under 155 words total):\n" +
+        "1. **Current Fit Status:** Explicitly report both Horizontal and Vertical utilization/remaining clearance (calling out OVERFLOW if >100% and TIGHT if >85%).\n" +
+        "2. **Primary Sizing Drivers:** Name the actual physical dimensions or winding build driving the tight fit or overflow.\n" +
+        "3. **Recommended Engineering Adjustments:** Give 2–3 concrete workshop adjustments from the guidance and physical sizing levers below (for example, stepping up to the next EI lamination Type for a larger window, increasing stack/bobbin size to lower turns, or adjusting wire gauge/insulation allowance).";
+
+    const accurateOverallStatus = computeAccurateOverallStatus(diagramState);
+    const overallSpec = diagramSpec?.overall_status || {};
+
+    const metricLines = (diagramState?.metrics || []).map((m) => {
+        const valStr = m.value === null || m.value === undefined || m.status === "MISSING"
+            ? "Not yet calculated"
+            : `${m.value}${m.unit ? ` ${m.unit}` : ""}`;
+        const limitParts = [];
+        if (m.warn_above !== null && m.warn_above !== undefined) limitParts.push(`Warn > ${m.warn_above}${m.unit || ""}`);
+        if (m.fail_above !== null && m.fail_above !== undefined) limitParts.push(`Fail > ${m.fail_above}${m.unit || ""}`);
+        if (m.warn_below !== null && m.warn_below !== undefined) limitParts.push(`Warn < ${m.warn_below}${m.unit || ""}`);
+        if (m.fail_below !== null && m.fail_below !== undefined) limitParts.push(`Fail < ${m.fail_below}${m.unit || ""}`);
+        const limitStr = limitParts.length > 0 ? ` | Limits: ${limitParts.join(", ")}` : "";
+        return `- ${m.group ? `[${m.group}] ` : ""}${m.label}: ${valStr} | Status: ${m.status}${limitStr}`;
+    });
+
+    const leverCandidates = (diagramTrace?.likelyRootCauses || [])
+        .filter((s) => !MODE_C_MODE_TOGGLE_REGEX.test(s.step_name || "") && s.status !== "INACTIVE")
+        .slice(0, 8);
+
+    const leverLines = leverCandidates.map((s) => {
+        const unitSuffix = s.unit ? ` ${s.unit}` : "";
+        const valStr = s.value === null || s.value === undefined || s.value === "" ? "Not entered" : `${s.value}${unitSuffix}`;
+        const flagNote = FLAG_PITFALL_STATUSES.has(s.status)
+            ? ` | Flagged: ${s.status}${Array.isArray(s.common_pitfalls) && s.common_pitfalls[0] ? ` (${s.common_pitfalls[0]})` : ""}`
+            : "";
+        return `- ${s.step_name}: ${valStr}${flagNote}`;
+    });
+
+    const sections = [
+        `Engineer Question: ${userQuestion.trim()}`,
+        `DIAGRAM: ${title}\nOVERALL_STATUS: ${accurateOverallStatus}`
+    ];
+
+    if (!isVisible && missingList.length > 0) {
+        sections.push(`MISSING REQUIRED INPUTS:\n${missingList.map((m) => `- ${m.step_name}: ${m.reason}`).join("\n")}`);
+    }
+    if (metricLines.length > 0) {
+        sections.push(`CLEARANCE METRICS:\n${metricLines.join("\n")}`);
+    }
+    if (accurateOverallStatus.startsWith("OVERFLOW") && overallSpec.fail_action) {
+        sections.push(`WORKSHOP REMEDY GUIDANCE (fail_action):\n${overallSpec.fail_action}`);
+    } else if (accurateOverallStatus.startsWith("TIGHT") && overallSpec.tight_fit_note) {
+        sections.push(`TIGHT FIT GUIDANCE (tight_fit_note):\n${overallSpec.tight_fit_note}`);
+    }
+    if (leverLines.length > 0) {
+        sections.push(`PHYSICAL SIZING LEVERS:\n${leverLines.join("\n")}`);
+    }
+
+    return [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: sections.join("\n\n") }
+    ];
+}
+
+/**
+ * Resolves the UI element to highlight for a diagram answer.
+ */
+function resolveDiagramHighlightId(rules, diagramSpec, diagramState, diagramTrace, diagramMode) {
+    const missing = diagramState?.missing_required_steps || [];
+    if (!diagramState?.is_visible && missing.length > 0) {
+        for (const m of missing) {
+            const domId = rules?.steps?.[m.step_id]?.dom_element_id ?? m.dom_element_id ?? null;
+            if (domId) return domId;
+        }
+    }
+
+    if (diagramMode === "FIT") {
+        const roots = diagramTrace?.likelyRootCauses || [];
+        const anomalousInput = roots.find(
+            (r) => ANOMALOUS_STATUSES.has(r.status) && rules?.steps?.[r.step_id]?.dom_element_id
+        );
+        if (anomalousInput) {
+            return rules.steps[anomalousInput.step_id].dom_element_id;
+        }
+        if (diagramState?.diagram_status === "VISIBLE_OVERFLOW" || diagramState?.diagram_status === "VISIBLE_TIGHT") {
+            const editableInput = roots.find(
+                (r) => r.role === "input" && !FIXED_CONSTANT_STEP_IDS.has(r.step_id) && rules?.steps?.[r.step_id]?.dom_element_id
+            );
+            if (editableInput) {
+                return rules.steps[editableInput.step_id].dom_element_id;
+            }
+        }
+    }
+
+    return diagramSpec?.container_dom_id ?? null;
+}
+
 /**
  * Resolves the UI element ID to highlight deterministically:
  * - In Fault Mode (`hasConfirmedFault === true`): first `anomalousRootCauses` element with a DOM ID,
@@ -1045,10 +1442,79 @@ export function createCopilotController({ rules }) {
             const snapshot = collectPageState(rules);
             const evaluated = evaluateSnapshot(rules, snapshot);
             const compactIndex = buildCompactIndex(rules, evaluated);
+            const diagramStates = Array.isArray(snapshot.diagrams) ? snapshot.diagrams : [];
+
+            const runDiagramDiagnosis = async (diagramId, modeOverride = null) => {
+                const diagramSpec = (rules.diagrams || []).find((d) => d.diagram_id === diagramId) || null;
+                const diagramState = diagramStates.find((d) => d.diagram_id === diagramId) || null;
+                if (!diagramSpec || !diagramState) {
+                    return null;
+                }
+
+                const diagramMode = modeOverride || classifyDiagramQuestionMode(userQuestion, diagramState);
+                onStage?.("Inspecting diagram state...");
+                const diagramTrace = traceDiagram(rules, evaluated, diagramState, 16);
+
+                const highlight_element_id = resolveDiagramHighlightId(
+                    rules,
+                    diagramSpec,
+                    diagramState,
+                    diagramTrace,
+                    diagramMode
+                );
+                const firstAnomalousRoot = (diagramTrace.likelyRootCauses || []).find((r) => ANOMALOUS_STATUSES.has(r.status));
+                const root_cause_step_id = (!diagramState.is_visible && diagramState.missing_required_steps?.[0]?.step_id)
+                    || firstAnomalousRoot?.step_id
+                    || diagramTrace.likelyRootCauses?.[0]?.step_id
+                    || null;
+
+                let diagnosis;
+                if (diagramMode === "VISIBILITY") {
+                    diagnosis = buildDeterministicVisibilityAnswer({ diagramSpec, diagramState });
+                    onToken?.(diagnosis, diagnosis);
+                } else {
+                    const messages = buildDiagramTurn2Messages({
+                        userQuestion,
+                        rules,
+                        diagramSpec,
+                        diagramState,
+                        diagramTrace,
+                        diagramMode
+                    });
+
+                    onStage?.("Explaining diagram...");
+                    diagnosis = await generateCompletion({
+                        messages,
+                        stream: true,
+                        jsonMode: false,
+                        temperature: 0.2,
+                        maxTokens: diagramMode === "LEGEND" ? 650 : 550,
+                        onToken
+                    });
+                }
+
+                return {
+                    action: "DIAGNOSE",
+                    intent: diagramMode === "FIT" ? "troubleshoot" : "explain",
+                    diagram_id: diagramId,
+                    diagram_mode: diagramMode,
+                    target_step_id: diagramTrace.traced_step_ids?.[0] ?? null,
+                    root_cause_step_id,
+                    highlight_element_id,
+                    traced_steps_count: (diagramTrace.chain || []).length,
+                    diagnosis
+                };
+            };
 
             // 2. Turn 1 — Triage & Ambiguity Gatekeeper
             let targetStepId = null;
             let intent = "troubleshoot";
+
+            if (typeof selectedStepId === "string" && selectedStepId.startsWith("DIAGRAM:")) {
+                const selectedDiagramId = selectedStepId.slice("DIAGRAM:".length);
+                const diagramResult = await runDiagramDiagnosis(selectedDiagramId);
+                if (diagramResult) return diagramResult;
+            }
 
             const hasValidSelectedStep =
                 typeof selectedStepId === "string" &&
@@ -1065,7 +1531,23 @@ export function createCopilotController({ rules }) {
                     return smallTalkReply;
                 }
 
-                // 2b. Deterministic step-name / token-overlap matcher before ambiguity gatekeeper & Turn 1 LLM
+                // 2b. Universal Diagram Matcher (before step matcher & ambiguity gatekeeper)
+                const diagramMatch = matchDiagramsByQuery(userQuestion, rules, diagramStates);
+                if (diagramMatch.mode === "DISAMBIGUATE") {
+                    return {
+                        action: "CLARIFY",
+                        clarification_question: "Multiple diagrams match your question. Which diagram would you like me to inspect?",
+                        suggested_options: diagramMatch.options,
+                        diagnosis: null,
+                        highlight_element_id: null
+                    };
+                }
+                if (diagramMatch.mode === "DIRECT") {
+                    const diagramResult = await runDiagramDiagnosis(diagramMatch.diagramId, diagramMatch.questionMode);
+                    if (diagramResult) return diagramResult;
+                }
+
+                // 2c. Deterministic step-name / token-overlap matcher before ambiguity gatekeeper & Turn 1 LLM
                 const queryMatch = matchStepsByQuery(userQuestion, rules, evaluated);
 
                 if (queryMatch.mode === "DIRECT") {
@@ -1106,8 +1588,10 @@ export function createCopilotController({ rules }) {
                                 {
                                     role: "system",
                                     content:
-                                        "You are the local WebGPU Dry-Type 2-Limb Split-Bobbin Transformer Design Copilot. " +
-                                        "You can inspect live calculator inputs/outputs across 7 phases, trace root causes of out-of-range values, and suggest design optimizations. " +
+                                        `You are the local WebGPU ${rules.name || rules.topology_name || "Transformer"} Design Copilot. ` +
+                                        `You can inspect live calculator inputs/outputs across ${(rules.phases || []).length} phases` +
+                                        `${(rules.diagrams || []).length > 0 ? " and interactive design diagrams" : ""}, ` +
+                                        "trace root causes of out-of-range values, and suggest design optimizations. " +
                                         "Answer the user's general question concisely in plain conversational text without dumping anomaly checklists."
                                 },
                                 {
@@ -1148,7 +1632,7 @@ export function createCopilotController({ rules }) {
                             {
                                 role: "system",
                                 content:
-                                    "You are Stage-1 Triage for a Dry-Type 2-Limb Split-Bobbin Transformer design copilot. " +
+                                    `You are Stage-1 Triage for a ${rules.name || rules.topology_name || "Transformer"} design copilot. ` +
                                     "Inspect ONLY the userQuestion, phases summary, anomalies, candidate_steps, and runtime_errors. " +
                                     "Return STRICT JSON with keys: " +
                                     '{"action":"CLARIFY"|"DIAGNOSE","intent":"troubleshoot"|"optimize"|"explain","target_step_id":string|null,"clarification_question":string|null,"suggested_step_ids":string[]}. ' +

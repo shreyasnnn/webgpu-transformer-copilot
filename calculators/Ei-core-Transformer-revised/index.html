@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transformer Design Calculator</title>
+    <link rel="stylesheet" href="css/style.css?v=2">
+    <link rel="stylesheet" href="../../ai-engine/copilotWidget.css">
+    <style>
+        .highlight-card {
+            border-left: 5px solid #ff9800 !important;
+            background-color: #fffde7 !important;
+            box-shadow: 0 4px 8px rgba(255, 152, 0, 0.15) !important;
+        }
+        .highlight-select {
+            border: 2px solid #ff9800 !important;
+            font-weight: bold;
+            color: #d84315;
+            background-color: #fff;
+        }
+        .highlight-radio-group {
+            background: #e3f2fd;
+            border: 2px solid #2196f3;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 10px;
+        }
+        .highlight-radio-label {
+            font-weight: bold !important;
+            color: #0d47a1 !important;
+        }
+    </style>
+</head>
+<body>
+
+<button class="clear-btn-floating" onclick="clearAll()">Clear Data</button>
+
+<div class="calculator-body" id="calculatorBody">
+<div class="container">
+
+    <h1>EI CORE TRANSFORMER DESIGN</h1>
+
+    <div class="row">
+
+        <h2 style="grid-column: 1 / -1; text-align:center; margin: 20px 0 10px; color:#2196f3; border-bottom: 2px solid #2196f3; padding-bottom: 5px; text-transform: uppercase;">
+            Phase 1: Initial Workshop Selection
+        </h2>
+
+        <div class="card">
+            <h3>STEP 1: VA Rating</h3>
+            <div class="formula">VA = V_sec × I_sec</div>
+            <label>Secondary Voltage (V_sec)</label>
+            <input type="number" step="any" id="vSecInput" placeholder="Secondary V" inputmode="decimal">
+            <label>Secondary Current (I_sec)</label>
+            <input type="number" step="any" id="iSecInput" placeholder="Secondary I" inputmode="decimal">
+            <div class="calculation" id="calcVaRating"></div>
+            
+            <div class="calc-wrapper">
+                <label>VA Rating</label>
+                <input type="number" step="any" id="vaRatingOutput" placeholder="Waiting..." readonly style="background-color: #f5f5f5;">
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 2 & 3: EI Lamination Type</h3>
+            <label>Select Lamination Type</label>
+            <select id="phase1LaminationSelect">
+                <option value="">-- Select Lamination --</option>
+            </select>
+            <div class="calc-wrapper" style="margin-top:15px; background:#e8f5e9; border-color:#4caf50;">
+                <label>Tongue Width (cm)</label>
+                <input type="number" step="any" id="p1TongueWidth" placeholder="Auto-filled" readonly style="background:#f1f8e9; color:#2e7d32; font-weight:bold;">
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 4 & 5: Bobbin Size</h3>
+            <label>Select Bobbin Size</label>
+            <select id="phase1BobbinSelect">
+                <option value="">-- Select Bobbin --</option>
+            </select>
+            <div class="calculation" id="calcStackHeight"></div>
+            <div class="calc-wrapper" style="margin-top:15px; background:#e8f5e9; border-color:#4caf50;">
+                <label>Stack Height (mm)</label>
+                <input type="number" step="any" id="p1StackHeightOutput" placeholder="Auto-filled" readonly style="background:#f1f8e9; color:#2e7d32; font-weight:bold;">
+            </div>
+            
+        </div>
+        
+        <div class="card highlight-card">
+            <h3 style="color: #f57c00;">Conductor Material</h3>
+            <label style="font-weight: bold; color: #d84315;">Select Material</label>
+            <select id="conductorMaterialSelect" onchange="calculate()" class="highlight-select">
+                <option value="copper">Copper (Cu) - Density: 8900 kg/m³</option>
+                <option value="aluminium">Aluminium (Al) - Density: 2700 kg/m³</option>
+            </select>
+        </div>
+
+        <div class="card" id="laminationDiagramCard_p1" style="grid-column: span 2; display: flex; flex-direction: column; min-height: 450px; padding: 10px; padding-bottom: 15px;">
+            <h3 style="text-align: center; margin-top: 0; margin-bottom: 10px;">EI Lamination Profile Diagram</h3>
+            <div id="laminationSvgContainer_p1" style="flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 220px;">
+                <div style="color: #aaa; font-weight: bold; text-align: center; padding-top: 50px;">Waiting for lamination selection...</div>
+            </div>
+            
+            <div id="clearanceAnalysisContainer_p1" style="display: none; margin-top: auto; border: 1px solid #1976d2; border-radius: 6px; padding: 8px; width: 100%; box-sizing: border-box; background: #fff;">
+                <div style="font-weight: bold; text-align: center; color: #1976d2; margin-bottom: 8px; border-bottom: 1px solid #1976d2; padding-bottom: 4px; font-size: 13px;">Remaining Clearance Analysis</div>
+                <div style="display: flex; gap: 8px; font-size: 11px;">
+                    <div style="flex: 1; border: 1px solid #ddd; border-radius: 4px; padding: 6px; display: flex; flex-direction: column;">
+                        <div style="font-weight: bold; text-align: center; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-bottom: 6px; color: #000;">Horizontal (Window Width)</div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 3px;"><span>Available Width</span><span id="ca_availW_p1">0 mm</span></div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 3px;"><span>Occupied Width</span><span id="ca_occW_p1">0 mm</span></div>
+                        <div style="display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 3px;"><span id="ca_remW_label_p1" style="color: green;">Remaining Width</span><span id="ca_remW_p1" style="color: green;">0 mm</span></div>
+                        <div style="display: flex; justify-content: space-between; margin-top: auto; border-top: 1px solid #ddd; padding-top: 4px; color: #555;"><span>Utilization</span><span id="ca_utilW_p1">0 %</span></div>
+                    </div>
+                    <div style="flex: 1; border: 1px solid #ddd; border-radius: 4px; padding: 6px; display: flex; flex-direction: column;">
+                        <div style="font-weight: bold; text-align: center; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-bottom: 6px; color: #000;">Vertical (Window Height)</div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 3px;"><span>Available Height</span><span id="ca_availH_p1">0 mm</span></div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 3px;"><span>Occupied Height</span><span id="ca_occH_p1">0 mm</span></div>
+                        <div style="display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 3px;"><span id="ca_remH_label_p1" style="color: green;">Remaining Height</span><span id="ca_remH_p1" style="color: green;">0 mm</span></div>
+                        <div style="display: flex; justify-content: space-between; margin-top: auto; border-top: 1px solid #ddd; padding-top: 4px; color: #555;"><span>Utilization</span><span id="ca_utilH_p1">0 %</span></div>
+                    </div>
+                    <div id="ca_statusBox_p1" style="flex: 0 0 100px; border: 2px solid green; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #e8f5e9; padding: 5px;">
+                        <div style="font-weight: bold; color: green; font-size: 11px; margin-bottom: 5px;">Overall Status</div>
+                        <div id="ca_statusIcon_p1" style="font-size: 32px; color: green; line-height: 1;">✔</div>
+                        <div id="ca_statusText_p1" style="font-weight: bold; color: green; font-size: 11px; text-align: center; margin-top: 5px;">Winding Fits Safely</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <h2 style="grid-column: 1 / -1; text-align:center; margin: 20px 0 10px; color:#2196f3; border-bottom: 2px solid #2196f3; padding-bottom: 5px; text-transform: uppercase;">
+            Phase 2: Core & Winding Calculations
+        </h2>
+
+        <div class="card">
+            <h3>STEP 6: Core Area</h3>
+            <div class="formula">Ac = Tongue Width × Stack Height</div>
+            <div class="calculation" id="calc1"></div>
+            
+            <div class="calc-wrapper">
+                <label>Core Area (cm²)</label>
+                <input type="number" step="any" id="coreAreaOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 7: Turns Per Volt (TPV)</h3>
+            <div class="formula">TPV = 1 / (4.44 × f × B × Ac × 10⁻⁴)</div>
+            <label>Frequency (Hz)</label>
+            <input type="number" step="any" id="freq" value="50" inputmode="decimal">
+            <label>Flux Density (B) (Tesla)</label>
+            <input type="number" step="any" id="fluxB" value="1.0" inputmode="decimal">
+            <div class="calculation" id="calc2"></div>
+            
+            <div class="calc-wrapper">
+                <label>Turns Per Volt (TPV)</label>
+                <input type="number" step="any" id="tpvOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 8: Primary Current</h3>
+            <div class="formula">Primary Current = VA / Primary Voltage</div>
+            <label>Primary Voltage (V_pri)</label>
+            <input type="number" step="any" id="vPri" placeholder="Input Voltage" inputmode="decimal">
+            <div class="calculation" id="calc3"></div>
+            
+            <div class="calc-wrapper">
+                <label>Primary Current I_pri (A)</label>
+                <input type="number" step="any" id="iPriOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 9: Primary Turns</h3>
+            <div class="formula">Primary Turns = TPV × Primary Voltage</div>
+            <div class="calculation" id="calc4"></div>
+            
+            <div class="calc-wrapper">
+                <label>Primary Turns</label>
+                <input type="number" step="any" id="priTurnsOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 10: Secondary Turns</h3>
+            <div class="formula">Secondary Turns = TPV × Secondary Voltage × Buffer Factor</div>
+            <label>Buffer Factor</label>
+            <input type="number" step="any" id="bufferFactor" value="1.03" inputmode="decimal">
+            <div class="calculation" id="calc6"></div>
+            
+            <div class="calc-wrapper">
+                <label>Secondary Turns</label>
+                <input type="number" step="any" id="secTurnsOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <h2 style="grid-column: 1 / -1; text-align:center; margin: 20px 0 10px; color:#2196f3; border-bottom: 2px solid #2196f3; padding-bottom: 5px; text-transform: uppercase;">
+            Phase 3: Primary Winding Design
+        </h2>
+
+        <div class="card">
+            <h3>STEP 11: Primary Conductor Area</h3>
+            <div class="formula">Area = I_pri / Current Density</div>
+            <label>Current Density (A/mm²)</label>
+            <input type="number" step="any" id="currentDensity" value="2.5" inputmode="decimal">
+            <div class="calculation" id="calc11"></div>
+            <div class="calc-wrapper">
+                <label>Primary Conductor Area (mm²)</label>
+                <input type="number" step="any" id="priAreaOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 12: Primary Wire Diameter</h3>
+            <div class="formula">d = √( (4 × Area) / π )</div>
+            <div class="calculation" id="calc12"></div>
+            <div class="calc-wrapper">
+                <label>Bare Wire Dia (mm)</label>
+                <input type="number" step="any" id="priBareDiaOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 13: Primary SWG Selection</h3>
+            <div class="formula">SWG Selection from standard table</div>
+            <label>Suggested SWG: </label>
+            <div><span id="priSwgSuggest" class="suggest-badge">Waiting...</span></div>
+            <label style="margin-top:10px;">Select Winding SWG</label>
+            <select id="priSwgSelect"></select>
+            <div class="calculation" id="calc13"></div>
+            <div class="formula" style="margin-top:10px;">Area of Conductor = (π × d²) / 4</div>
+            <div class="calculation" id="calc13b" style="font-size:0.85em; color:#555;"></div>
+            <div class="calc-wrapper">
+                <label>Actual Bare Dia (mm)</label>
+                <input type="number" step="any" id="priBareDiaActual" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+            <div class="calc-wrapper">
+                <label>Actual Conductor Area (mm²)</label>
+                <input type="number" step="any" id="priAreaActual" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+            <div class="calc-wrapper">
+                <label>Insulated Wire Diameter (mm)</label>
+                <input type="number" step="any" id="priInsDiaInput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+
+            <div id="priFlatWireSection" style="display: none; margin-top: 15px; padding-top: 15px; border-top: 1px dashed #bbb;">
+                <label style="color:#d32f2f; font-weight: bold; font-size: 15px; display: block; margin-bottom: 8px;">Select Primary Wire Type</label>
+                <div class="highlight-radio-group">
+                    <label class="highlight-radio-label" style="display:inline-block; margin-right: 15px; cursor: pointer;">
+                        <input type="radio" name="priWireType" id="priWireTypeRound" value="round" checked style="width:auto; margin:0 5px 0 0; transform: scale(1.2);"> Round Wire (Recommended)
+                    </label>
+                    <label class="highlight-radio-label" style="display:inline-block; cursor: pointer;">
+                        <input type="radio" name="priWireType" id="priWireTypeFlat" value="flat" style="width:auto; margin:0 5px 0 0; transform: scale(1.2);"> Flat (Strip) Wire
+                    </label>
+                </div>
+                <div id="priFlatWireInputs" style="display: none; background: #fff3e0; border: 1px solid #ffb74d; padding: 10px; border-radius: 6px;">
+                    <div style="font-weight:bold; font-size: 13px; color: #e65100; margin-bottom: 5px;">Suggested Strip Sizes (Breadth × Height)</div>
+                    <div id="priFlatWireSuggestions" style="font-size: 13px; color: #333; margin-bottom: 10px; padding: 5px; background: #fff; border: 1px dashed #ffb74d;">Waiting...</div>
+                    <div style="display:flex; gap:10px;">
+                        <div style="flex:1;">
+                            <label>Breadth (mm)</label>
+                            <input type="number" step="any" id="priFlatBreadth" placeholder="Breadth">
+                        </div>
+                        <div style="flex:1;">
+                            <label>Height (mm)</label>
+                            <input type="number" step="any" id="priFlatHeight" placeholder="Height">
+                        </div>
+                        <div style="flex:1;">
+                            <label>Parallel Conductors</label>
+                            <input type="number" step="1" min="1" id="priFlatParallel" value="1" placeholder="Qty">
+                        </div>
+                    </div>
+                    <div class="calculation" id="calcPriFlatArea" style="margin-top:5px; font-size:0.85em;"></div>
+                    <div id="priFlatAreaWarning" style="display:none; color:#d32f2f; font-size:12px; font-weight:bold; margin-top:5px; text-align:center;">Warning: Entered area differs from required area.</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 14: Primary Turns Per Layer</h3>
+            <div style="display:flex; gap:10px;">
+                <div style="flex:1;">
+                    <label>B1 (Top Margin, mm)</label>
+                    <input type="number" step="any" id="b1Clearance" value="0">
+                </div>
+                <div style="flex:1;">
+                    <label>B2 (Bottom Margin, mm)</label>
+                    <input type="number" step="any" id="b2Clearance" value="0">
+                </div>
+            </div>
+            <div class="formula" style="margin-top:10px;">Limb Length = Window Height - (2 × Bobbin Flange) - B1 - B2 - 1</div>
+            <div class="calculation" id="calc14a" style="font-size:0.85em; color:#555;"></div>
+            
+            <div class="formula" style="margin-top:10px;">TPL = Available Limb Length / d_ins</div>
+            <div class="calculation" id="calc14"></div>
+            <label style="margin-top:10px;">Practical Selected TPL</label>
+            <input type="number" step="any" id="actualPriTplInput" placeholder="Select TPL" inputmode="decimal">
+            <div class="calc-wrapper">
+                <label>Theoretical TPL</label>
+                <input type="number" step="any" id="priTplOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 15: Primary Number of Layers</h3>
+            <div class="formula">Layers = N_pri / TPL</div>
+            <div class="calculation" id="calc15"></div>
+            <div class="calc-wrapper">
+                <label>Primary Layers</label>
+                <input type="number" step="any" id="priLayersOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 16: Primary Radial Thickness</h3>
+            <div class="formula">Radial = (d_ins × Layers) + (4 × Paper)</div>
+            <label>Interlayer Paper Thickness (mm)</label>
+            <input type="number" step="any" id="paperThick" value="0.05" inputmode="decimal">
+            <div class="calculation" id="calc16"></div>
+            <div class="calc-wrapper">
+                <label>Primary Radial Thickness (mm)</label>
+                <input type="number" step="any" id="priRadialOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 17: Primary Coil Dimensions</h3>
+            <div class="formula">Inner = Core + Bobbin | Outer = Inner + Radial</div>
+            <label>Bobbin Thickness (mm)</label>
+            <input type="number" step="any" id="bobbinThick" value="2.0" inputmode="decimal">
+            <div class="calculation" id="calc17"></div>
+            <div class="calc-wrapper">
+                <label>Inner Width (mm)</label>
+                <input type="number" step="any" id="coreInnerWidthOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+            <div class="calc-wrapper">
+                <label>Inner Height (Length) (mm)</label>
+                <input type="number" step="any" id="coreInnerLengthOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+            <div class="calc-wrapper">
+                <label>Outer Width (mm)</label>
+                <input type="number" step="any" id="priOuterWidthOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+            <div class="calc-wrapper">
+                <label>Outer Height (Length) (mm)</label>
+                <input type="number" step="any" id="priOuterLengthOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 18: Primary Mean Length Per Turn</h3>
+            <div class="formula">LMT = Inner W + Outer W + Inner H + Outer H</div>
+            <div class="calculation" id="calc18"></div>
+            <div class="calc-wrapper">
+                <label>Primary LMT (m)</label>
+                <input type="number" step="any" id="priLmtOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 19: Primary Wire Length</h3>
+            <div class="formula">Length = LMT × Primary Turns</div>
+            <label>Length Tolerance Factor</label>
+            <input type="number" step="any" id="tolerance" value="1.01" inputmode="decimal">
+            <div class="calculation" id="calc19"></div>
+            <div class="calc-wrapper">
+                <label>Wire Length (m)</label>
+                <input type="number" step="any" id="priLengthOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 20: Primary Conductor Weight</h3>
+            <div class="formula">Weight = Volume × Density</div>
+            <div class="calculation" id="calc20"></div>
+            <div class="calc-wrapper">
+                <label>Primary Conductor Weight (kg)</label>
+                <input type="number" step="any" id="priWeightOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <h2 style="grid-column: 1 / -1; text-align:center; margin: 20px 0 10px; color:#2196f3; border-bottom: 2px solid #2196f3; padding-bottom: 5px; text-transform: uppercase;">
+            Phase 4: Secondary Winding Design
+        </h2>
+
+        <div class="card">
+            <h3>STEP 21: Secondary Copper Area</h3>
+            <div class="formula">Area = I_sec / Current Density</div>
+            <div class="calculation" id="calc21"></div>
+            <div class="calc-wrapper">
+                <label>Secondary Area (mm²)</label>
+                <input type="number" step="any" id="secAreaOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 22: Secondary Wire Diameter</h3>
+            <div class="formula">d = √( (4 × Area) / π )</div>
+            <div class="calculation" id="calc22"></div>
+            <div class="calc-wrapper">
+                <label>Bare Wire Dia (mm)</label>
+                <input type="number" step="any" id="secBareDiaOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 23: Secondary SWG Selection</h3>
+            <div class="formula">SWG Selection from standard table</div>
+            <label>Suggested SWG: </label>
+            <div><span id="secSwgSuggest" class="suggest-badge">Waiting...</span></div>
+            <label style="margin-top:10px;">Select Secondary SWG</label>
+            <select id="secSwgSelect"></select>
+            <div class="calculation" id="calc23"></div>
+            <div class="formula" style="margin-top:10px;">Area of Conductor = (π × d²) / 4</div>
+            <div class="calculation" id="calc23b" style="font-size:0.85em; color:#555;"></div>
+            <div class="calc-wrapper">
+                <label>Actual Bare Dia (mm)</label>
+                <input type="number" step="any" id="secBareDiaActual" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+            <div class="calc-wrapper">
+                <label>Actual Conductor Area (mm²)</label>
+                <input type="number" step="any" id="secAreaActual" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+            <div class="calc-wrapper">
+                <label>Insulated Wire Diameter (mm)</label>
+                <input type="number" step="any" id="secInsDiaInput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+
+            <div id="secFlatWireSection" style="display: none; margin-top: 15px; padding-top: 15px; border-top: 1px dashed #bbb;">
+                <label style="color:#d32f2f; font-weight: bold; font-size: 15px; display: block; margin-bottom: 8px;">Select Secondary Wire Type</label>
+                <div class="highlight-radio-group">
+                    <label class="highlight-radio-label" style="display:inline-block; margin-right: 15px; cursor: pointer;">
+                        <input type="radio" name="secWireType" id="secWireTypeRound" value="round" checked style="width:auto; margin:0 5px 0 0; transform: scale(1.2);"> Round Wire (Recommended)
+                    </label>
+                    <label class="highlight-radio-label" style="display:inline-block; cursor: pointer;">
+                        <input type="radio" name="secWireType" id="secWireTypeFlat" value="flat" style="width:auto; margin:0 5px 0 0; transform: scale(1.2);"> Flat (Strip) Wire
+                    </label>
+                </div>
+                <div id="secFlatWireInputs" style="display: none; background: #fff3e0; border: 1px solid #ffb74d; padding: 10px; border-radius: 6px;">
+                    <div style="font-weight:bold; font-size: 13px; color: #e65100; margin-bottom: 5px;">Suggested Strip Sizes (Breadth × Height)</div>
+                    <div id="secFlatWireSuggestions" style="font-size: 13px; color: #333; margin-bottom: 10px; padding: 5px; background: #fff; border: 1px dashed #ffb74d;">Waiting...</div>
+                    <div style="display:flex; gap:10px;">
+                        <div style="flex:1;">
+                            <label>Breadth (mm)</label>
+                            <input type="number" step="any" id="secFlatBreadth" placeholder="Breadth">
+                        </div>
+                        <div style="flex:1;">
+                            <label>Height (mm)</label>
+                            <input type="number" step="any" id="secFlatHeight" placeholder="Height">
+                        </div>
+                        <div style="flex:1;">
+                            <label>Parallel Conductors</label>
+                            <input type="number" step="1" min="1" id="secFlatParallel" value="1" placeholder="Qty">
+                        </div>
+                    </div>
+                    <div class="calculation" id="calcSecFlatArea" style="margin-top:5px; font-size:0.85em;"></div>
+                    <div id="secFlatAreaWarning" style="display:none; color:#d32f2f; font-size:12px; font-weight:bold; margin-top:5px; text-align:center;">Warning: Entered area differs from required area.</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 24: Secondary Turns Per Layer</h3>
+            <div class="formula" style="margin-top:10px;">Limb Length = Window Height - (2 × Bobbin Flange) - B1 - B2 - 1</div>
+            <div class="calculation" id="calc24a" style="font-size:0.85em; color:#555;"></div>
+            <div class="formula" style="margin-top:10px;">TPL = Available Limb Length / d_ins</div>
+            <div class="calculation" id="calc24"></div>
+            <label style="margin-top:10px;">Practical Selected TPL</label>
+            <input type="number" step="any" id="actualSecTplInput" placeholder="Select TPL" inputmode="decimal">
+            <div class="calc-wrapper">
+                <label>Theoretical TPL</label>
+                <input type="number" step="any" id="secTplOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 25: Secondary Number of Layers</h3>
+            <div class="formula">Layers = N_sec / TPL</div>
+            <div class="calculation" id="calc25"></div>
+            <div class="calc-wrapper">
+                <label>Secondary Layers</label>
+                <input type="number" step="any" id="secLayersOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 26: Secondary Radial Thickness</h3>
+            <div class="formula">Radial = (d_ins × Layers) + (4 × Paper)</div>
+            <label>Secondary Interlayer Paper Thickness (mm)</label>
+            <input type="number" step="any" id="secPaperThick" value="0.05" inputmode="decimal">
+            <div class="calculation" id="calc26"></div>
+            <div class="calc-wrapper">
+                <label>Secondary Radial Thickness (mm)</label>
+                <input type="number" step="any" id="secRadialOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 27: Secondary Coil Dimensions</h3>
+            <div class="formula">Inner = Pri Outer | Outer = Inner + Radial</div>
+            <div class="calculation" id="calc27"></div>
+            <div class="calc-wrapper">
+                <label>Inner Width (mm)</label>
+                <input type="number" step="any" id="secInnerWidthOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+            <div class="calc-wrapper">
+                <label>Inner Height (Length) (mm)</label>
+                <input type="number" step="any" id="secInnerLengthOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+            <div class="calc-wrapper">
+                <label>Outer Width (mm)</label>
+                <input type="number" step="any" id="secOuterWidthOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+            <div class="calc-wrapper">
+                <label>Outer Height (Length) (mm)</label>
+                <input type="number" step="any" id="secOuterLengthOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 28: Secondary Mean Length Per Turn</h3>
+            <div class="formula">LMT = Inner W + Outer W + Inner H + Outer H</div>
+            <div class="calculation" id="calc28"></div>
+            <div class="calc-wrapper">
+                <label>Secondary LMT (m)</label>
+                <input type="number" step="any" id="secLmtOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 29: Secondary Wire Length</h3>
+            <div class="formula">Length = LMT × Secondary Turns</div>
+            <div class="calculation" id="calc29"></div>
+            <div class="calc-wrapper">
+                <label>Wire Length (m)</label>
+                <input type="number" step="any" id="secLengthOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 30: Secondary Conductor Weight</h3>
+            <div class="formula">Weight = Volume × Density</div>
+            <div class="calculation" id="calc30"></div>
+            <div class="calc-wrapper">
+                <label>Secondary Conductor Weight (kg)</label>
+                <input type="number" step="any" id="secWeightOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+    </div>
+
+    <h2 style="grid-column: 1 / -1; text-align:center; margin: 20px 0 10px; color:#2196f3; border-bottom: 2px solid #2196f3; padding-bottom: 5px; text-transform: uppercase;">
+        Phase 5: Final Core Assembly & Mechanical Design
+    </h2>
+    <div class="row">
+        <div class="card">
+            <h3>STEP 33: Calculate Structural Perimeter</h3>
+            <div class="formula">Perimeter = 2D + 2L(F) + 4A(G)</div>
+            <div class="calculation" id="calc33"></div>
+            <div class="calc-wrapper">
+                <label>Frame Perimeter (mm)</label>
+                <input type="number" step="any" id="framePerimeterOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 34: Calculate Core Cross-Section</h3>
+            <div class="formula">A_core = Tongue Width × Stack Height × Stacking Factor</div>
+            <label>Stacking Factor (Actual Assembly)</label>
+            <input type="number" step="any" id="coreAssemblyStackingFactor" value="0.98" placeholder="0.98" inputmode="decimal">
+            <div class="calculation" id="calc34"></div>
+            <div class="calc-wrapper">
+                <label>Assembled Core Cross-Section (mm²)</label>
+                <input type="number" step="any" id="assembledCoreCrossSectionOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 35: Calculate Total Iron Core Weight</h3>
+            <div class="formula">Weight = Perimeter × Cross Section × Steel Density × 10⁻⁶</div>
+            <label>CRGO Steel Density (g/cm³)</label>
+            <input type="number" step="any" id="steelDensity" value="7.65" inputmode="decimal">
+            <div class="calculation" id="calc35"></div>
+            <div class="calc-wrapper">
+                <label>Total Iron Core Weight (kg)</label>
+                <input type="number" step="any" id="ironWeightOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>STEP 36: Optional Iron Weight Per Inch</h3>
+            <div class="formula">Weight per Inch = Iron Weight / Stack Height (inches)</div>
+            <div class="calculation" id="calc36"></div>
+            <div class="calc-wrapper">
+                <label>Iron Weight Per Inch (kg/inch)</label>
+                <input type="number" step="any" id="ironWeightPerInchOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>Coil Fit & Frame Dimensions</h3>
+            <div class="formula">W = 2×TW + WW | H = 2×YW + 2×WH</div>
+            <label>Window Width (WW) (mm)</label>
+            <input type="number" step="any" id="windowWidth" placeholder="Enter WW in mm" value="60" inputmode="decimal">
+            <label>Yoke Width (YW) (mm)</label>
+            <input type="number" step="any" id="yokeWidth" placeholder="Enter Yoke Width" inputmode="decimal">
+            <span class="override-text">Editable Override</span>
+            <label>Insulation Gap between Windings (mm)</label>
+            <input type="number" step="any" id="insulationGap" value="3" inputmode="decimal">
+            <label>Mechanical Clearance Margin (mm)</label>
+            <input type="number" step="any" id="mechanicalClearance" value="2" inputmode="decimal">
+            <div class="calculation" id="calc36b"></div>
+            <div class="calc-wrapper">
+                <label>Frame Width (mm)</label>
+                <input type="number" step="any" id="frameWidthOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+            <div class="calc-wrapper">
+                <label>Frame Height (mm)</label>
+                <input type="number" step="any" id="frameHeightOutput" placeholder="Waiting..." inputmode="decimal">
+                <span class="override-text">Editable Override</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        <button class="clear-btn" onclick="clearAll()">Clear All Cache & Reset</button>
+        <button class="print-btn" onclick="printManufacturingReport()">🖨️ Print Report</button>
+    </div>
+
+</div>
+</div> <!-- End calculator-body -->
+
+<div id="manufacturingReport" class="report-container"></div>
+
+<!-- Fixed Action Buttons -->
+<div class="fixed-action-buttons no-print">
+    <button class="action-btn btn-clear" onclick="clearAll()">🗑 Clear Data</button>
+    <button class="action-btn btn-summary" onclick="openSummaryModal()">📊 Show Summary</button>
+</div>
+
+<!-- Summary Modal -->
+<div id="summaryModal" class="modal">
+    <div class="modal-content">
+        <span class="close-modal" onclick="closeSummaryModal()">&times;</span>
+        <h2 style="color: #2196f3; border-bottom: 2px solid #2196f3; padding-bottom: 5px; margin-bottom: 20px;">Transformer Design Summary</h2>
+        
+        <div id="summarySections" style="margin-bottom: 20px;">
+            <!-- Sections 1-5 Populated dynamically -->
+        </div>
+
+        <div id="laminationDiagramCard_modal" style="display: flex; flex-direction: column; padding: 10px; padding-bottom: 15px; border: 1px solid #aaa; border-radius: 6px;">
+            <h3 style="text-align: center; margin-top: 0; margin-bottom: 10px;">EI Lamination Profile Diagram</h3>
+            <div id="laminationSvgContainer_modal" style="flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 220px;">
+                <div style="color: #aaa; font-weight: bold; text-align: center; padding-top: 50px;">Waiting for calculation...</div>
+            </div>
+            
+            <div id="clearanceAnalysisContainer_modal" style="display: none; margin-top: auto; border: 1px solid #1976d2; border-radius: 6px; padding: 8px; width: 100%; box-sizing: border-box; background: #fff;">
+                <div style="font-weight: bold; text-align: center; color: #1976d2; margin-bottom: 8px; border-bottom: 1px solid #1976d2; padding-bottom: 4px; font-size: 13px;">Remaining Clearance Analysis</div>
+                <div style="display: flex; gap: 8px; font-size: 11px;">
+                    <div style="flex: 1; border: 1px solid #ddd; border-radius: 4px; padding: 6px; display: flex; flex-direction: column;">
+                        <div style="font-weight: bold; text-align: center; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-bottom: 6px; color: #000;">Horizontal (Window Width)</div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 3px;"><span>Available Width</span><span id="ca_availW_modal">0 mm</span></div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 3px;"><span>Occupied Width</span><span id="ca_occW_modal">0 mm</span></div>
+                        <div style="display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 3px;"><span id="ca_remW_label_modal" style="color: green;">Remaining Width</span><span id="ca_remW_modal" style="color: green;">0 mm</span></div>
+                        <div style="display: flex; justify-content: space-between; margin-top: auto; border-top: 1px solid #ddd; padding-top: 4px; color: #555;"><span>Utilization</span><span id="ca_utilW_modal">0 %</span></div>
+                    </div>
+                    <div style="flex: 1; border: 1px solid #ddd; border-radius: 4px; padding: 6px; display: flex; flex-direction: column;">
+                        <div style="font-weight: bold; text-align: center; border-bottom: 1px solid #ddd; padding-bottom: 4px; margin-bottom: 6px; color: #000;">Vertical (Window Height)</div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 3px;"><span>Available Height</span><span id="ca_availH_modal">0 mm</span></div>
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 3px;"><span>Occupied Height</span><span id="ca_occH_modal">0 mm</span></div>
+                        <div style="display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 3px;"><span id="ca_remH_label_modal" style="color: green;">Remaining Height</span><span id="ca_remH_modal" style="color: green;">0 mm</span></div>
+                        <div style="display: flex; justify-content: space-between; margin-top: auto; border-top: 1px solid #ddd; padding-top: 4px; color: #555;"><span>Utilization</span><span id="ca_utilH_modal">0 %</span></div>
+                    </div>
+                    <div id="ca_statusBox_modal" style="flex: 0 0 100px; border: 2px solid green; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #e8f5e9; padding: 5px;">
+                        <div style="font-weight: bold; color: green; font-size: 11px; margin-bottom: 5px;">Overall Status</div>
+                        <div id="ca_statusIcon_modal" style="font-size: 32px; color: green; line-height: 1;">✔</div>
+                        <div id="ca_statusText_modal" style="font-weight: bold; color: green; font-size: 11px; text-align: center; margin-top: 5px;">Winding Fits Safely</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div id="materialCostSection" style="margin-bottom: 20px;">
+            <div style="border-top: 2px solid #2196f3; padding-top: 15px; margin-top: 15px;">
+                <h3 style="color: #2196f3; margin-bottom: 15px;">7. Material Cost Estimation</h3>
+                
+                <div class="no-print" id="priceInputsContainer" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 15px;">
+                    <div id="conductorPriceContainer">
+                        <label id="modalConductorPriceLabel" style="font-size: 13px; font-weight: bold;">Conductor Price (₹/kg)</label>
+                        <input type="number" step="any" id="modalConductorPrice" class="modal-price-input" placeholder="₹/kg">
+                    </div>
+                    <div id="ironPriceContainer">
+                        <label style="font-size: 13px; font-weight: bold;">Iron Core Price (₹/kg)</label>
+                        <input type="number" step="any" id="modalIronPrice" class="modal-price-input" placeholder="₹/kg">
+                    </div>
+                    <div id="bobbinPriceContainer">
+                        <label style="font-size: 13px; font-weight: bold;">Bobbin Price (₹/pc)</label>
+                        <input type="number" step="any" id="modalBobbinPrice" class="modal-price-input" placeholder="₹/pc">
+                    </div>
+                    <div id="laminationPriceContainer">
+                        <label style="font-size: 13px; font-weight: bold;">Lamination Price (₹/kg)</label>
+                        <input type="number" step="any" id="modalLamPrice" class="modal-price-input" placeholder="₹/kg">
+                    </div>
+                </div>
+
+                <div style="overflow-x: auto;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                        <thead>
+                            <tr style="background-color: #f5f5f5; color: #333; text-align: left;">
+                                <th style="padding: 10px; border: 1px solid #ddd;">Description</th>
+                                <th style="padding: 10px; border: 1px solid #ddd;">Material</th>
+                                <th style="padding: 10px; border: 1px solid #ddd;">Weight / Qty</th>
+                                <th style="padding: 10px; border: 1px solid #ddd;">Price / Unit</th>
+                                <th style="padding: 10px; border: 1px solid #ddd;">Subtotal (₹)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="costBreakdownBody">
+                            <!-- Populated by JS -->
+                        </tbody>
+                        <tfoot id="costBreakdownFoot">
+                            <!-- Grand Total -->
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+        
+        <div style="margin-top: 20px; text-align: center;" class="no-print">
+            <button class="action-btn print-btn" onclick="printManufacturingReport()">Print Report</button>
+        </div>
+    </div>
+</div>
+
+<script src="js/swgData.js?v=2"></script>
+<script src="js/laminationData.js?v=2"></script>
+<script src="js/bobbinData.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
+<script>
+function openSummaryModal() {
+    document.getElementById("summaryModal").style.display = "block";
+    if (typeof calculate === 'function') calculate();
+}
+function closeSummaryModal() {
+    document.getElementById("summaryModal").style.display = "none";
+}
+window.onclick = function(event) {
+    let modal = document.getElementById("summaryModal");
+    if (event.target === modal) {
+        modal.style.display = "none";
+    }
+}
+</script>
+<script type="module">
+import { initErrorTelemetry, auditRuleGraph, collectPageState } from "../../ai-engine/stateCollector.js";
+import { evaluateSnapshot, buildCompactIndex, traceUpstream } from "../../ai-engine/dagEngine.js";
+import { checkWebGPUSupport, initLLMEngine, generateCompletion, generateJSON } from "../../ai-engine/llmBridge.js";
+import { createCopilotController } from "../../ai-engine/copilotController.js";
+import { mountTransformerCopilot } from "../../ai-engine/copilotWidget.js";
+
+initErrorTelemetry();
+
+mountTransformerCopilot({
+    rulesUrl: "../../rules/ei-core-transformer.json",
+    defaultTier: "fast"
+}).catch((err) => console.error("[Copilot Mount]", err));
+
+const rulesPromise = fetch("../../rules/ei-core-transformer.json").then((res) => {
+    if (!res.ok) throw new Error(`Failed to load rules: ${res.status}`);
+    return res.json();
+});
+
+let cachedRules = null;
+let cachedController = null;
+let aiInitialized = false;
+
+rulesPromise
+    .then((rules) => { cachedRules = rules; })
+    .catch((err) => console.error("[CopilotDebug]", err));
+
+function withRules(fn) {
+    return cachedRules ? fn(cachedRules) : rulesPromise.then(fn);
+}
+
+window.CopilotDebug = {
+    audit() {
+        return withRules((rules) => auditRuleGraph(rules));
+    },
+    snapshot() {
+        return withRules((rules) => collectPageState(rules));
+    },
+    evaluate() {
+        return withRules((rules) => evaluateSnapshot(rules, collectPageState(rules)));
+    },
+    index() {
+        return withRules((rules) => buildCompactIndex(rules, evaluateSnapshot(rules, collectPageState(rules))));
+    },
+    trace(stepId) {
+        return withRules((rules) => traceUpstream(rules, evaluateSnapshot(rules, collectPageState(rules)), stepId));
+    },
+    checkGPU() {
+        return checkWebGPUSupport();
+    },
+    async initAI(tier = "fast") {
+        let lastPct = -1;
+        let lastText = "";
+        const result = await initLLMEngine({
+            tier,
+            onProgress: ({ progress, text, timeElapsed }) => {
+                const pct = Math.round((progress || 0) * 100);
+                if (pct !== lastPct || (pct === 100 && text !== lastText)) {
+                    lastPct = pct;
+                    lastText = text;
+                    console.log(`[CopilotDebug AI ${pct}% | ${timeElapsed.toFixed(1)}s] ${text}`);
+                }
+            }
+        });
+        console.log(`[CopilotDebug AI] Ready: ${result.modelId} (${result.gpuInfo.adapterInfo})`);
+        aiInitialized = true;
+        return result;
+    },
+    async ask(question, selectedStepId = null) {
+        if (!aiInitialized) {
+            await window.CopilotDebug.initAI("fast");
+        }
+        const rules = cachedRules || await rulesPromise;
+        if (!cachedController) {
+            cachedController = createCopilotController({ rules });
+        }
+        return cachedController.ask({
+            userQuestion: question,
+            selectedStepId,
+            onStage: (stage) => console.log("[Copilot Stage]", stage)
+        });
+    },
+    async askRaw(prompt, jsonMode = false) {
+        if (jsonMode) {
+            return generateJSON({
+                messages: [{ role: "user", content: String(prompt) }],
+                stream: true
+            });
+        }
+        return generateCompletion({
+            messages: [{ role: "user", content: String(prompt) }],
+            stream: true,
+            jsonMode: false
+        });
+    },
+    askCompletion(prompt, jsonMode = false, jsonSchema = null) {
+        return generateCompletion({
+            messages: [{ role: "user", content: String(prompt) }],
+            stream: true,
+            jsonMode,
+            jsonSchema
+        });
+    }
+};
+</script>
+</body>
+</html>
